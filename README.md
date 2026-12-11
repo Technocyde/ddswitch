@@ -1,2 +1,70 @@
-# ddswitch
- Lightweight drag-and-drop DDS converter.
+# DDSwitch
+
+DDSwitch converts PNG and 2D ASTC 5×5 DDS textures using drag and drop.
+Choose a direction, then drop one or more matching files onto the window.
+
+For PNG → DDS, choose `ASTC_5X5_UNORM` (the default) or
+`ASTC_5X5_UNORM_SRGB` and optionally generate a full mipmap chain. DDS → PNG
+uses the base level. Both directions preserve image dimensions. ASTC is lossy
+and DDSwitch works with 8-bit LDR samples. DDSwitch preserves the PNG channel
+layout through its own DDS files and expands indexed PNGs to RGB or RGBA. Mips
+for 16-bit PNGs with a transparency key are generated from the decoded base
+level. The sRGB option selects the ASTC profile without applying a gamma
+transform to the input samples.
+
+Outputs are saved beside their sources. If a name is taken, DDSwitch tries
+numbered names such as `texture (1).png`.
+
+## Setup
+
+From the root of your DDSwitch clone, use Python 3.10 or newer to create a
+virtual environment and install the dependencies.
+
+**Linux and macOS**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+**Windows**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### ASTC encoder
+
+Use an existing ARM `astcenc` installation on your `PATH`, or download a
+binary for your platform from the [official releases](https://github.com/ARM-software/astc-encoder/releases)
+and put it on your `PATH`. DDSwitch recognizes `astcenc` and variants such as
+`astcenc-avx2`, `astcenc-neon`, and `astcenc-none`.
+
+To build from source, run these commands from the DDSwitch clone with Git,
+CMake 3.15 or newer, and a C++14 compiler.
+
+```sh
+git clone --depth 1 --branch 5.7.1 https://github.com/ARM-software/astc-encoder.git build/astc-encoder
+cmake -S build/astc-encoder -B build/astcenc -DCMAKE_BUILD_TYPE=Release -DASTCENC_ISA_NONE=ON -DASTCENC_UNIVERSAL_BUILD=OFF
+cmake --build build/astcenc --config Release
+```
+
+DDSwitch automatically finds the encoder built this way.
+
+### Launch
+
+On Linux and macOS, run `.venv/bin/python -m ddswitch` from the DDSwitch clone.
+On Windows, run the following command from the same directory.
+
+```powershell
+.\.venv\Scripts\python.exe -m ddswitch
+```
+
+## Third-party notices
+
+DDS header handling is adapted from [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon)
+under the [MIT license](licenses/Blender-DDS-Addon.txt). Compression and
+decompression use [ARM astc-encoder](https://github.com/ARM-software/astc-encoder),
+copyright 2020–2026 Arm Limited,
+under the [Apache 2.0 license](licenses/astc-encoder.txt).
