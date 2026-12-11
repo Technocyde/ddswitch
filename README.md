@@ -12,6 +12,11 @@ for 16-bit PNGs with a transparency key are generated from the decoded base
 level. The sRGB option selects the ASTC profile without applying a gamma
 transform to the input samples.
 
+For PNG → DDS, expand **Channel mapping** to select a source for each output
+RGBA channel. Choose R, G, B, A, Zero (0), or One (255). Mapping is applied
+before mipmaps and compression. A custom mapping produces RGBA output.
+**Reset** restores the original channel order.
+
 Outputs are saved beside their sources. If a name is taken, DDSwitch tries
 numbered names such as `texture (1).png`.
 
