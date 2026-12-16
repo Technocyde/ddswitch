@@ -1,63 +1,54 @@
 # DDSwitch
 
-DDSwitch converts PNG, 2D ASTC 5×5 DDS and supported BNTX textures using drag and drop.
-Choose a direction, then drop one or more matching files onto the window.
+DDSwitch is a drag-and-drop texture converter for PNG, ASTC DDS and supported
+Nintendo Switch BNTX textures.
 
-For PNG → DDS, choose `ASTC_5X5_UNORM` (the default) or
-`ASTC_5X5_UNORM_SRGB` and optionally generate a full mipmap chain. DDS → PNG
-uses the base level. Both directions preserve image dimensions. ASTC is lossy
-and DDSwitch works with 8-bit LDR samples. DDSwitch preserves the PNG channel
-layout through its own DDS files and expands indexed PNGs to RGB or RGBA. Mips
-for 16-bit PNGs with a transparency key are generated from the decoded base
-level. The sRGB option selects the ASTC profile without applying a gamma
-transform to the input samples.
+| Conversion | Support |
+| --- | --- |
+| PNG ↔ DDS | 2D ASTC 5×5 UNORM and sRGB. PNG to DDS supports optional mipmaps and RGBA channel mapping. |
+| BNTX / BNTX.ZS → PNG | Extracts the base mip and applies the original channel selectors. |
+| PNG → BNTX / BNTX.ZS | Uses an original texture with matching dimensions to preserve mipmaps, channel selectors and container layout. |
 
-For PNG → DDS, expand **Channel mapping** to select a source for each output
-RGBA channel. Choose R, G, B, A, Zero (0), or One (255). Mapping is applied
-before mipmaps and compression. A custom mapping produces RGBA output.
-**Reset** restores the original channel order.
+Choose a conversion mode and drop the input files onto the window. For BNTX
+replacement, select the original texture first. If a compressed texture
+requires a Zstandard dictionary, select the directory under **File → Settings**.
+DDSwitch locates the dictionary by ID. It saves numbered copies when output
+names already exist.
 
-For **BNTX → PNG**, drop a BNTX or BNTX.ZS file. For **PNG → BNTX**,
-choose the original texture to replace and drop a PNG with matching dimensions.
-DDSwitch applies its channel selectors and preserves its mipmaps and layout.
-If a compressed file requires a Zstandard dictionary, choose its directory
-under **File → Settings**. DDSwitch finds the matching dictionary automatically.
-The supported BNTX layout is a single 2D ASTC 5×5 texture using Orin
-block-linear layout with block height 1. Repeated channel selectors are
-supported for extraction. Other layouts and replacement of textures with
-repeated channel selectors are rejected.
+BNTX support is limited to single 2D ASTC 5×5 Orin textures with block height 1.
+Replacement requires distinct nonconstant channel selectors. ASTC compression
+is lossy and uses 8-bit samples.
 
-Outputs are saved beside their sources. If a name is taken, DDSwitch tries
-numbered names such as `texture (1).png`.
+## Linux bundle
 
-## Setup
+Extract `ddswitch-v0.1.0-linux-x86_64.tar.gz` and run `./ddswitch/ddswitch`.
+Keep the extracted files together. The Linux x86-64 bundle has a measured minimum glibc
+requirement of 2.34, based on its ELF symbol versions. Startup was verified on
+KDE Plasma Wayland and XWayland on the test system. Other distributions were
+untested. System graphics libraries are required. X11 and XWayland also
+require the XCB cursor library, named `libxcb-cursor0` on Debian and Ubuntu.
 
-From the root of your DDSwitch clone, use Python 3.10 or newer to create a
-virtual environment and install the dependencies.
+Run `./ddswitch/install-user.sh` to register or update the application menu
+entry and SVG icon. Native Wayland desktops use the registered entry to
+associate the window with its icon. The installer requires no administrator
+privileges. Keep the bundle at the registered location.
 
-**Linux and macOS**
+## Run from source
+
+Use Python 3.10 or newer. From the repository root, create an environment,
+install the requirements and run DDSwitch.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m ddswitch
 ```
 
-**Windows**
+On Windows, use `py -3 -m venv .venv` and replace `.venv/bin/python` with
+`.\.venv\Scripts\python.exe`.
 
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-### ASTC encoder
-
-Use an existing ARM `astcenc` installation on your `PATH`, or download a
-binary for your platform from the [official releases](https://github.com/ARM-software/astc-encoder/releases)
-and put it on your `PATH`. DDSwitch recognizes `astcenc` and variants such as
-`astcenc-avx2`, `astcenc-neon`, and `astcenc-none`.
-
-To build from source, run these commands from the DDSwitch clone with Git,
-CMake 3.15 or newer, and a C++14 compiler.
+Put a compatible CLI from the [Arm astc-encoder releases](https://github.com/ARM-software/astc-encoder/releases)
+on your PATH, or build it from source with Git, CMake and a C++14 compiler.
 
 ```sh
 git clone --depth 1 --branch 5.7.1 https://github.com/ARM-software/astc-encoder.git build/astc-encoder
@@ -65,55 +56,31 @@ cmake -S build/astc-encoder -B build/astcenc -DCMAKE_BUILD_TYPE=Release -DASTCEN
 cmake --build build/astcenc --config Release
 ```
 
-DDSwitch automatically finds the encoder built this way.
+On Linux, `./packaging/install-user.sh --source` registers a source launcher.
 
-### Launch
+## Build the Linux release
 
-On Linux and macOS, run `.venv/bin/python -m ddswitch` from the DDSwitch clone.
-On Windows, run the following command from the same directory.
-
-```powershell
-.\.venv\Scripts\python.exe -m ddswitch
-```
-
-## Third-party notices
-
-DDS header handling is adapted from [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon)
-under the [MIT license](licenses/Blender-DDS-Addon.txt). Compression and
-decompression use [ARM astc-encoder](https://github.com/ARM-software/astc-encoder),
-copyright 2020–2026 Arm Limited,
-under the [Apache 2.0 license](licenses/astc-encoder.txt).
-Switch texture layout behavior was checked against
-[Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox), distributed
-under the [GNU GPL v3](licenses/Switch-Toolbox.txt).
-
-## Linux executable bundle
-
-For Linux x86-64, build the ASTC encoder as above and install the pinned build
-dependencies in the virtual environment. Python 3.14 and CMake are required.
+Use Podman on Linux x86-64. The build creates a shared CPython 3.12 runtime,
+installs pinned wheels in an isolated environment, and compiles the encoder
+inside the glibc 2.34 build image.
 
 ```sh
-.venv/bin/python -m pip install -r packaging/requirements-build.txt
-.venv/bin/python -m PyInstaller --noconfirm packaging/ddswitch.spec
-./dist/ddswitch/ddswitch
+podman run --rm --userns=keep-id -v "$PWD:/project" -w /project \
+  quay.io/pypa/manylinux_2_34_x86_64@sha256:022042a7dbcc4050204697f37ca473b7196606c57946e32d88b04011afec4e8d \
+  packaging/build-manylinux.sh
 ```
 
-The `dist/ddswitch` directory is the executable bundle. Keep its contents
-together when moving it. The build uses the system's C library and requires a
-compatible Linux system. Build on the oldest Linux version you intend to support.
+The executable directory and release archive appear in `dist/`. The bundle
+contains its component versions, third-party notices and corresponding source
+information under `_internal/licenses/`. See [corresponding source](licenses/corresponding-source.md)
+for exact downloads and library replacement instructions.
 
-To add the bundle to your application menu without administrator privileges,
-run the following command. Keep the bundle at its current location.
+## Credits
 
-```sh
-./packaging/install-user.sh
-```
-
-The installer writes or updates the desktop launcher and SVG icon in the user
-data directory. Run it again after building to switch an existing source
-launcher to the bundle.
-To remove it, delete `applications/ddswitch.desktop` and `icons/hicolor/scalable/apps/ddswitch.svg` in that directory.
-
-Executable bundles include third-party license texts and notices under
-`_internal/licenses`. See [runtime notices](licenses/runtime-notices.txt) for
-PySide6, Qt, Pillow, Zstandard and PyInstaller.
+DDSwitch is distributed under the [MIT License](LICENSE). DDS header handling
+is adapted from [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon).
+ASTC compression uses [Arm astc-encoder](https://github.com/ARM-software/astc-encoder).
+Switch texture layouts were checked against
+[Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox).
+See the [runtime notices](licenses/runtime-notices.txt) for third-party license
+and source information.

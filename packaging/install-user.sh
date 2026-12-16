@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-project=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+project=$(dirname "$script_dir")
 source_path=
 if [ "${1:-}" = "--source" ]; then
     source_path=$project
@@ -11,7 +12,11 @@ if [ "${1:-}" = "--source" ]; then
     fi
     artwork="$project/ddswitch/assets/icon.svg"
 else
-    bundle=${1:-"$project/dist/ddswitch"}
+    default_bundle="$project/dist/ddswitch"
+    if [ -x "$script_dir/ddswitch" ]; then
+        default_bundle=$script_dir
+    fi
+    bundle=${1:-"$default_bundle"}
     if [ ! -x "$bundle/ddswitch" ]; then
         echo "Bundle not found: $bundle/ddswitch" >&2
         exit 1
@@ -31,7 +36,7 @@ mkdir -p "$icons_dir"
 cp "$artwork" "$icons_dir/ddswitch.svg"
 # Desktop Exec arguments use double quotes and backslash escaping.
 escaped=$(printf '%s' "$executable" | sed 's/[\\"\`$]/\\\\&/g; s/%/%%/g')
-launcher=$(dirname "$0")/ddswitch.desktop
+launcher="$script_dir/ddswitch.desktop"
 while IFS= read -r line; do
     case "$line" in
         Exec=*)
