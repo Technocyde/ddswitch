@@ -4,7 +4,11 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 project=$(dirname "$script_dir")
 source_path=
-if [ "${1:-}" = "--source" ]; then
+if [ "${1:-}" = "--appimage" ]; then
+    executable=$(realpath "$2")
+    artwork="$script_dir/_internal/ddswitch/assets/icon.svg"
+    test -x "$executable"
+elif [ "${1:-}" = "--source" ]; then
     source_path=$project
     executable="$project/.venv/bin/python"
     if [ ! -x "$executable" ]; then

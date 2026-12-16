@@ -6,11 +6,15 @@ from importlib import metadata
 from PyInstaller.utils.hooks import copy_metadata
 
 root = Path(SPECPATH).parent
-encoder = root / "build" / "release" / "astcenc" / "Source" / "astcenc-none"
-if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
-    raise SystemExit("This build targets Linux x86-64.")
+system = platform.system()
+if system not in ("Linux", "Windows") or platform.machine().lower() not in ("x86_64", "amd64"):
+    raise SystemExit("This build targets Linux and Windows x86-64.")
+windows = system == "Windows"
+build = root / "build" / ("windows-release" if windows else "release")
+encoder = build / ("astcenc-sse2.exe" if windows else "astcenc/Source/astcenc-none")
+name = "DDSwitch" if windows else "ddswitch"
 if not encoder.is_file():
-    raise SystemExit("Run packaging/build-linux.sh to build the release encoder.")
+    raise SystemExit("Run the build script for this platform first.")
 
 notices = []
 for package in ("Pillow", "zstandard", "PySide6-Essentials", "shiboken6", "PyInstaller"):
@@ -28,7 +32,7 @@ a = Analysis(
         (str(root / "ddswitch" / "assets"), "ddswitch/assets"),
         (str(root / "LICENSE"), "licenses"),
         (str(root / "licenses"), "licenses"),
-        (str(root / "build" / "release" / "notices"), "licenses"),
+        (str(build / "notices"), "licenses"),
     ],
     hiddenimports=["ddswitch.bntx"],
     excludes=[
@@ -41,16 +45,21 @@ a = Analysis(
 )
 # The wheel supplies Qt. The desktop's graphics and input libraries come
 # from the target system, rather than being copied from the build host.
-a.exclude_system_libraries()
-desktop_platforms = {"libqwayland.so", "libqxcb.so", "libqoffscreen.so"}
-a.binaries = [
-    item for item in a.binaries
-    if ("/plugins/imageformats/" not in item[0] or item[0].endswith("/libqsvg.so"))
-    and ("/plugins/platforms/" not in item[0] or Path(item[0]).name in desktop_platforms)
-    and not any(f"/plugins/{group}/" in item[0] for group in
-                ("egldeviceintegrations", "generic", "networkinformation", "tls"))
-]
+if windows:
+    # DDSwitch uses raster Qt Widgets and does not need Mesa software OpenGL.
+    a.binaries = [item for item in a.binaries if Path(item[0]).name.lower() != "opengl32sw.dll"]
+else:
+    a.exclude_system_libraries()
+    desktop_platforms = {"libqwayland.so", "libqxcb.so", "libqoffscreen.so"}
+    a.binaries = [
+        item for item in a.binaries
+        if ("/plugins/imageformats/" not in item[0] or item[0].endswith("/libqsvg.so"))
+        and ("/plugins/platforms/" not in item[0] or Path(item[0]).name in desktop_platforms)
+        and not any(f"/plugins/{group}/" in item[0] for group in
+                    ("egldeviceintegrations", "generic", "networkinformation", "tls"))
+    ]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ddswitch",
-          console=False, strip=True)
-coll = COLLECT(exe, a.binaries, a.datas, name="ddswitch", strip=True)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name,
+          console=False, strip=not windows,
+          icon=str(build / "ddswitch.ico") if windows else None)
+coll = COLLECT(exe, a.binaries, a.datas, name=name, strip=not windows)

@@ -26,12 +26,26 @@ Keep the extracted files together. Run `./ddswitch/install-user.sh` to add or
 update the desktop menu entry. Allow access to the system graphics libraries.
 X11 and XWayland require the system XCB cursor library.
 
+The AppImage is also available. Mark it executable before launching. Use
+`--install-desktop` to register its SVG icon and launcher. On hosts without
+FUSE, use `--appimage-extract-and-run`.
+
+## Install on Windows x86-64
+
+Extract `ddswitch-v0.1.0-windows-x86_64.zip` and open
+`DDSwitch\DDSwitch.exe`. Keep the extracted files together. Python and an
+installer are unnecessary. Compare the ZIP's SHA-256 with the accompanying
+checksum using PowerShell's `Get-FileHash -Algorithm SHA256`.
+
 ## Known limitations
 
 - The measured minimum glibc version is **2.34**, based on the highest glibc
   symbol version required by the bundled ELF files. Startup was verified on
   KDE Plasma Wayland and XWayland on the test system. Other distributions
   were untested.
+- The Windows build is unsigned. Startup and DDS/BNTX conversions passed
+  under Wine. Native Windows startup, console behavior and Explorer icon
+  rendering still need verification.
 - BNTX support is limited to a single 2D ASTC 5×5 Orin texture with block
   height 1. Replacement rejects repeated nonconstant channel selectors.
   Place required Zstandard dictionaries in a directory selected in Settings.

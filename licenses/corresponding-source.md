@@ -12,15 +12,25 @@ included in the bundle.
 | Qt 6.12.1, including Qt Base, Wayland and SVG | [Qt 6.12.1 source archive](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz) |
 | PySide6 Essentials and Shiboken6 6.12.1 | [Qt for Python 6.12.1 source archive](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz) |
 | ICU 73.2 | [ICU4C 73.2 source archive](https://github.com/unicode-org/icu/releases/download/release-73-2/icu4c-73_2-src.tgz) |
-| CPython 3.12.16 | [CPython 3.12.16 source archive](https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz) |
+| CPython 3.12.16 (Linux) | [CPython 3.12.16 source archive](https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz) |
+| CPython 3.12.10 (Windows) | [CPython 3.12.10 source archive](https://www.python.org/ftp/python/3.12.10/Python-3.12.10.tar.xz) |
 | Pillow 13.0.0 | [Pillow 13.0.0 source distribution](https://files.pythonhosted.org/packages/source/p/pillow/pillow-13.0.0.tar.gz) |
 | python-zstandard 0.26.0 | [python-zstandard 0.26.0 source distribution](https://files.pythonhosted.org/packages/source/z/zstandard/zstandard-0.26.0.tar.gz) |
 | Arm astc-encoder 5.7.1 | [astc-encoder 5.7.1 source archive](https://github.com/ARM-software/astc-encoder/archive/refs/tags/5.7.1.tar.gz) |
 | PyInstaller 6.17.0 | [PyInstaller 6.17.0 source archive](https://github.com/pyinstaller/pyinstaller/archive/refs/tags/v6.17.0.tar.gz) |
 
+The Windows archive uses Arm's official Windows x64 SSE2 executable and the
+Windows wheels. It may contain Microsoft Visual C++ runtime DLLs from the
+CPython and Qt distributions, which retain their separate redistribution
+terms. [Arm 5.7.1 release](https://github.com/ARM-software/astc-encoder/releases/tag/5.7.1) · [Microsoft Visual C++ redistribution](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)
+
+The Windows CPython distribution includes OpenSSL 3.0.16 and libffi 3.4.4.
+Its build script identifies the corresponding external sources and Windows
+binary build inputs. [CPython 3.12.10 external dependencies](https://github.com/python/cpython/blob/v3.12.10/PCbuild/get_externals.bat) · [CPython OpenSSL source](https://github.com/python/cpython-source-deps/archive/refs/tags/openssl-3.0.16.tar.gz) · [CPython libffi source](https://github.com/python/cpython-source-deps/archive/refs/tags/libffi-3.4.4.tar.gz)
+
 Pillow's bundled native libraries have their notices in its wheel license.
 The wheel SBOM identifies their versions and upstream projects. The following
-sources correspond to the native Pillow libraries shipped in this bundle.
+sources correspond to the native Pillow libraries shipped in the Linux bundle.
 
 - [libjpeg-turbo 3.2.0](https://github.com/libjpeg-turbo/libjpeg-turbo/archive/refs/tags/3.2.0.tar.gz)
 - [LibTIFF 4.7.2](https://download.osgeo.org/libtiff/tiff-4.7.2.tar.xz)
@@ -56,6 +66,16 @@ changes. You may reverse engineer DDSwitch to debug changes to the libraries.
    the source launch and bundle build. To freeze that custom environment,
    substitute the rebuilt wheels for the corresponding entries in
    `packaging/requirements-build.txt` and run the release build.
+
+On Windows, replace the matching DLLs and extension modules in the extracted
+ZIP. The Qt DLLs are in `DDSwitch/_internal/PySide6/`. Keep replacements
+compatible with the existing names and replace Qt plugins from the same
+build. The Windows application starts from `DDSwitch/DDSwitch.exe`.
+
+For an AppImage, extract it with `--appimage-extract`, make replacements
+under `squashfs-root/_internal/`, then run `squashfs-root/AppRun`.
+See the AppImage's `AppImage-source.md` for its runtime sources and
+relinking instructions.
 
 ## Redistribute the binary
 

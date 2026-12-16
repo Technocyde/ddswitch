@@ -19,12 +19,16 @@ def _encoder():
     bundled = Path(__file__).resolve().parent / "bin" / name
     if bundled.is_file():
         return str(bundled)
+    if os.name == "nt":
+        packaged_sse2 = bundled.with_name("astcenc-sse2.exe")
+        if packaged_sse2.is_file():
+            return str(packaged_sse2)
     build = Path(__file__).resolve().parent.parent / "build" / "astcenc" / "Source"
     for candidate in (build / name, build / "Release" / name):
         if candidate.is_file():
             return str(candidate)
     for candidate in ("astcenc", "astcenc-native", "astcenc-avx2", "astcenc-sse4.1",
-                      "astcenc-neon", "astcenc-none"):
+                      "astcenc-neon", "astcenc-sse2", "astcenc-none"):
         executable = shutil.which(candidate)
         if executable:
             return executable
@@ -32,10 +36,18 @@ def _encoder():
 
 
 def _run_encoder(encoder, *args):
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    flags, cwd = 0, None
+    if os.name == "nt":
+        flags = subprocess.CREATE_NO_WINDOW
+        # astcenc uses narrow arguments on Windows. Keep Unicode temporary
+        # directory names in the working directory passed to CreateProcessW.
+        paths = [arg for arg in args if isinstance(arg, Path)]
+        if paths and all(path.parent == paths[0].parent for path in paths):
+            cwd = paths[0].parent
+            args = tuple(arg.name if isinstance(arg, Path) else arg for arg in args)
     result = subprocess.run(
         [encoder, *map(str, args)], capture_output=True, text=True,
-        errors="replace", creationflags=flags,
+        errors="replace", creationflags=flags, cwd=cwd,
     )
     if result.returncode:
         details = (result.stderr or result.stdout).strip()

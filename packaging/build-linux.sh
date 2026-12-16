@@ -33,4 +33,6 @@ PY
 "$python" -m PyInstaller --noconfirm --clean --workpath "$build/pyinstaller" packaging/ddswitch.spec
 cp packaging/install-user.sh packaging/ddswitch.desktop dist/ddswitch/
 version=$("$python" -c 'from ddswitch import __version__; print(__version__)')
-tar -C dist -czf "dist/ddswitch-v$version-linux-x86_64.tar.gz" ddswitch
+artifact="ddswitch-v$version-linux-x86_64.tar.gz"
+tar -C dist -czf "dist/$artifact" ddswitch
+(cd dist && sha256sum "$artifact" > "$artifact.sha256")

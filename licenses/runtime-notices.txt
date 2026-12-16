@@ -18,9 +18,10 @@ https://github.com/unicode-org/icu/tree/release-73-2
 When redistributing this bundle, provide equivalent access to complete
 corresponding source under LGPLv3/GPLv3, including any distributor changes.
 
-CPython 3.12.16
+CPython 3.12.16 on Linux and CPython 3.12.10 on Windows
 See CPython-LICENSE.txt.
 https://www.python.org/ftp/python/3.12.16/
+https://www.python.org/ftp/python/3.12.10/
 
 Pillow 13.0.0 and python-zstandard 0.26.0
 See their wheel notices and metadata. Pillow's wheel includes native
