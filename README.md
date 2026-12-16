@@ -18,9 +18,10 @@ before mipmaps and compression. A custom mapping produces RGBA output.
 **Reset** restores the original channel order.
 
 For **BNTX → PNG**, drop a BNTX or BNTX.ZS file. For **PNG → BNTX**,
-choose the original BNTX template and drop a PNG with matching dimensions.
-DDSwitch applies the template's channel selectors and preserves its mipmaps
-and layout. Select a Zstandard dictionary if the compressed file requires one.
+choose the original texture to replace and drop a PNG with matching dimensions.
+DDSwitch applies its channel selectors and preserves its mipmaps and layout.
+If a compressed file requires a Zstandard dictionary, choose its directory
+under **File → Settings**. DDSwitch finds the matching dictionary automatically.
 The supported BNTX layout is a single 2D ASTC 5×5 texture using Orin
 block-linear layout with block height 1. Repeated channel selectors are
 supported for extraction. Other layouts and replacement of textures with

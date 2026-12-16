@@ -3,10 +3,10 @@
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtCore import QSettings, QThread, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QProgressBar, QPushButton, QRadioButton, QToolButton, QVBoxLayout,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QMenuBar, QMessageBox, QProgressBar, QPushButton, QToolButton, QVBoxLayout,
     QFileDialog, QLineEdit,
     QWidget,
 )
@@ -55,51 +55,57 @@ class Window(QWidget):
         self.batch = None
         self.errors = []
         self.last_output = ""
+        self.notification = None
 
-        self.png_to_dds = QRadioButton("PNG → DDS")
-        self.dds_to_png = QRadioButton("DDS → PNG")
-        self.png_to_dds.setChecked(True)
-        self.bntx_extract = QRadioButton("BNTX → PNG")
-        self.bntx_replace = QRadioButton("PNG → BNTX")
+        self.settings = QSettings("DDSwitch", "DDSwitch")
+        self.mode = QComboBox()
+        for label, value in (("PNG → DDS", "png_to_dds"), ("DDS → PNG", "dds_to_png"),
+                             ("BNTX → PNG", "bntx_extract"), ("PNG → BNTX", "bntx_replace")):
+            self.mode.addItem(label, value)
+        saved_mode = self.mode.findData(self.settings.value("conversion_mode", "png_to_dds"))
+        self.mode.setCurrentIndex(max(0, saved_mode))
+        mode_label = QLabel("Conversion mode")
+        mode_label.setBuddy(self.mode)
         modes = QHBoxLayout()
-        modes.addWidget(self.png_to_dds)
-        modes.addWidget(self.dds_to_png)
-        bntx_modes = QHBoxLayout()
-        bntx_modes.addWidget(self.bntx_extract)
-        bntx_modes.addWidget(self.bntx_replace)
+        modes.addWidget(mode_label)
+        modes.addWidget(self.mode, 1)
+
         self.template = QLineEdit()
-        self.template.setPlaceholderText("BNTX template")
+        self.template.setPlaceholderText("Select a BNTX file")
         self.template.setReadOnly(True)
-        self.template_button = QPushButton("Choose template…")
+        self.template_button = QPushButton("Browse…")
         self.template_button.clicked.connect(self.choose_template)
-        self.dictionary = QLineEdit()
-        self.dictionary.setPlaceholderText("Zstandard dictionary (optional)")
-        self.dictionary.setReadOnly(True)
-        self.dictionary_button = QPushButton("Choose dictionary…")
-        self.dictionary_button.clicked.connect(self.choose_dictionary)
         self.bntx_options = QWidget()
         bntx_options_layout = QGridLayout(self.bntx_options)
         bntx_options_layout.setContentsMargins(0, 0, 0, 0)
-        bntx_options_layout.addWidget(self.template, 0, 0)
-        bntx_options_layout.addWidget(self.template_button, 0, 1)
-        bntx_options_layout.addWidget(self.dictionary, 1, 0)
-        bntx_options_layout.addWidget(self.dictionary_button, 1, 1)
+        original_label = QLabel("Original texture to replace")
+        original_label.setBuddy(self.template)
+        bntx_options_layout.addWidget(original_label, 0, 0, 1, 2)
+        bntx_options_layout.addWidget(self.template, 1, 0)
+        bntx_options_layout.addWidget(self.template_button, 1, 1)
 
         self.format = QComboBox()
         for format in Format:
             self.format.addItem(format.name, format)
-        format_label = QLabel("&DDS format")
+        saved_format = self.format.findText(self.settings.value("dds_format", Format.ASTC_5X5_UNORM.name))
+        self.format.setCurrentIndex(max(0, saved_format))
+        format_label = QLabel("DDS format")
         format_label.setBuddy(self.format)
-        formats = QHBoxLayout()
+        self.format_options = QWidget()
+        formats = QHBoxLayout(self.format_options)
+        formats.setContentsMargins(0, 0, 0, 0)
         formats.addWidget(format_label)
         formats.addWidget(self.format, 1)
 
         self.mipmaps = QCheckBox("Generate mipmaps")
+        self.mipmaps.setChecked(self.settings.value("mipmaps", False, type=bool))
         self.mapping_toggle = QToolButton()
         self.mapping_toggle.setText("Channel mapping")
         self.mapping_toggle.setCheckable(True)
         self.mapping_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        options = QHBoxLayout()
+        self.dds_options = QWidget()
+        options = QHBoxLayout(self.dds_options)
+        options.setContentsMargins(0, 0, 0, 0)
         options.addWidget(self.mipmaps)
         options.addStretch()
         options.addWidget(self.mapping_toggle)
@@ -126,7 +132,7 @@ class Window(QWidget):
 
         self.drop_area = QLabel()
         self.drop_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.drop_area.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Sunken)
+        self.drop_area.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Plain)
         self.drop_area.setMinimumHeight(80)
 
         self.progress = QProgressBar()
@@ -137,30 +143,66 @@ class Window(QWidget):
         self.status.setWordWrap(True)
 
         layout = QVBoxLayout(self)
+        menu_bar = QMenuBar(self)
+        file_menu = menu_bar.addMenu("File")
+        self.settings_action = file_menu.addAction("Settings…")
+        self.settings_action.triggered.connect(self.open_settings)
+        file_menu.addAction("Exit").triggered.connect(self.close)
+        layout.setMenuBar(menu_bar)
         layout.addLayout(modes)
-        layout.addLayout(bntx_modes)
         layout.addWidget(self.bntx_options)
-        layout.addLayout(formats)
-        layout.addLayout(options)
+        layout.addWidget(self.format_options)
+        layout.addWidget(self.dds_options)
         layout.addWidget(self.mapping_panel)
         layout.addWidget(self.drop_area, 1)
         layout.addWidget(self.progress)
         layout.addWidget(self.status)
-        self.png_to_dds.toggled.connect(self.update_controls)
-        self.dds_to_png.toggled.connect(self.update_controls)
-        self.bntx_extract.toggled.connect(self.update_controls)
-        self.bntx_replace.toggled.connect(self.update_controls)
+        self.mode.currentIndexChanged.connect(self.mode_changed)
+        self.format.currentTextChanged.connect(lambda text: self.settings.setValue("dds_format", text))
+        self.mipmaps.toggled.connect(lambda checked: self.settings.setValue("mipmaps", checked))
+        self.update_controls()
+
+    def mode_changed(self):
+        self.settings.setValue("conversion_mode", self.mode.currentData())
         self.update_controls()
 
     def choose_template(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose BNTX template", "", "BNTX files (*.bntx *.bntx.zs)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Original texture to replace", "", "BNTX files (*.bntx *.bntx.zs)"
+        )
         if path:
             self.template.setText(path)
 
-    def choose_dictionary(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose Zstandard dictionary")
-        if path:
-            self.dictionary.setText(path)
+    def open_settings(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Settings")
+        layout = QVBoxLayout(dialog)
+        label = QLabel("Zstandard dictionary directory")
+        path = QLineEdit(self.settings.value("dictionary_directory", ""))
+        path.setReadOnly(True)
+        label.setBuddy(path)
+        browse = QPushButton("Browse…")
+        clear = QPushButton("Clear")
+
+        def choose_directory():
+            directory = QFileDialog.getExistingDirectory(dialog, "Choose dictionary directory", path.text())
+            if directory:
+                path.setText(directory)
+
+        browse.clicked.connect(choose_directory)
+        clear.clicked.connect(path.clear)
+        row = QHBoxLayout()
+        row.addWidget(path, 1)
+        row.addWidget(browse)
+        row.addWidget(clear)
+        layout.addWidget(label)
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.settings.setValue("dictionary_directory", path.text())
 
     def reset_mapping(self):
         for choice, channel in zip(self.channel_choices, IDENTITY_MAPPING):
@@ -169,34 +211,33 @@ class Window(QWidget):
     def show_mapping(self, expanded):
         self.mapping_toggle.setArrowType(
             Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-        self.mapping_panel.setVisible(expanded)
+        self.mapping_panel.setVisible(expanded and self.mode.currentData() == "png_to_dds")
 
     def update_controls(self):
         idle = self.batch is None
-        export = self.png_to_dds.isChecked()
-        self.png_to_dds.setEnabled(idle)
-        self.dds_to_png.setEnabled(idle)
-        self.bntx_extract.setEnabled(idle)
-        self.bntx_replace.setEnabled(idle)
-        bntx = self.bntx_extract.isChecked() or self.bntx_replace.isChecked()
-        self.bntx_options.setVisible(bntx)
+        mode = self.mode.currentData()
+        export = mode == "png_to_dds"
+        self.mode.setEnabled(idle)
+        self.settings_action.setEnabled(idle)
+        self.bntx_options.setVisible(mode == "bntx_replace")
         self.bntx_options.setEnabled(idle)
-        self.template.setEnabled(idle and self.bntx_replace.isChecked())
-        self.template_button.setEnabled(idle and self.bntx_replace.isChecked())
-        self.format.setEnabled(idle and export)
-        self.mipmaps.setEnabled(idle and export)
-        self.mapping_toggle.setEnabled(idle and export)
-        self.mapping_panel.setEnabled(idle and export)
-        suffix = "PNG" if export or self.bntx_replace.isChecked() else "BNTX" if bntx else "DDS"
+        self.format_options.setVisible(export)
+        self.dds_options.setVisible(export)
+        self.mapping_panel.setVisible(export and self.mapping_toggle.isChecked())
+        self.format_options.setEnabled(idle)
+        self.dds_options.setEnabled(idle)
+        self.mapping_panel.setEnabled(idle)
+        suffix = "PNG" if mode in ("png_to_dds", "bntx_replace") else "BNTX" if mode == "bntx_extract" else "DDS"
         self.drop_area.setText(f"Drop {suffix} files here" if idle else "Converting…")
 
     def dropped_paths(self, event):
-        suffix = ".png" if self.png_to_dds.isChecked() or self.bntx_replace.isChecked() else ".dds"
+        mode = self.mode.currentData()
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls()
                  if url.isLocalFile()]
-        if self.bntx_extract.isChecked():
+        if mode == "bntx_extract":
             return list(dict.fromkeys(path for path in paths
                                       if path.name.lower().endswith((".bntx", ".bntx.zs"))))
+        suffix = ".png" if mode in ("png_to_dds", "bntx_replace") else ".dds"
         return list(dict.fromkeys(path for path in paths if path.suffix.lower() == suffix))
 
     def dragEnterEvent(self, event):
@@ -218,13 +259,13 @@ class Window(QWidget):
         self.status.setText(f"Converting {len(paths)} file(s)…")
         self.status.setToolTip("")
         mapping = tuple(choice.currentData() for choice in self.channel_choices)
-        if self.bntx_replace.isChecked() and not self.template.text():
-            self.status.setText("Choose a BNTX template first.")
+        if self.mode.currentData() == "bntx_replace" and not self.template.text():
+            self.status.setText("Choose the original texture to replace first.")
             return
-        mode = "bntx_extract" if self.bntx_extract.isChecked() else "bntx_replace" if self.bntx_replace.isChecked() else "dds"
+        mode = self.mode.currentData()
         self.batch = ConversionBatch(paths, self.format.currentData(),
                                      self.mipmaps.isChecked(), mapping, self,
-                                     mode, self.template.text(), self.dictionary.text() or None)
+                                     mode, self.template.text(), self.settings.value("dictionary_directory", "") or None)
         self.batch.converted.connect(self.file_finished)
         self.batch.finished.connect(self.batch_finished)
         self.update_controls()
@@ -250,6 +291,18 @@ class Window(QWidget):
         else:
             self.status.setText(f"Converted {total} files.")
             self.status.setToolTip(f"Last saved file\n{self.last_output}")
+        if success:
+            if self.notification:
+                self.notification.close()
+            self.notification = QMessageBox(QMessageBox.Icon.Information, "DDSwitch",
+                                            f"Converted {success} file(s).", parent=self)
+            self.notification.setStandardButtons(QMessageBox.StandardButton.Ok)
+            self.notification.setWindowModality(Qt.WindowModality.NonModal)
+            timer = QTimer(self.notification)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self.notification.close)
+            timer.start(3500)
+            self.notification.show()
         self.batch.deleteLater()
         self.batch = None
         self.update_controls()

@@ -38,10 +38,21 @@ class Texture:
                 params = zstandard.get_frame_parameters(raw)
                 if params.dict_id:
                     if not dictionary:
-                        raise ValueError(f"Zstandard dictionary {params.dict_id} is required.")
-                    self.dictionary = zstandard.ZstdCompressionDict(Path(dictionary).read_bytes())
-                    if self.dictionary.dict_id() != params.dict_id:
-                        raise ValueError("The selected Zstandard dictionary does not match the file.")
+                        raise ValueError(f"Zstandard dictionary {params.dict_id} is required. Select its directory in Settings.")
+                    location = Path(dictionary)
+                    candidates = sorted(location.iterdir()) if location.is_dir() else [location]
+                    for candidate in candidates:
+                        if not candidate.is_file():
+                            continue
+                        try:
+                            possible = zstandard.ZstdCompressionDict(candidate.read_bytes())
+                            if possible.dict_id() == params.dict_id:
+                                self.dictionary = possible
+                                break
+                        except (OSError, zstandard.ZstdError):
+                            continue
+                    if self.dictionary is None:
+                        raise ValueError(f"Zstandard dictionary {params.dict_id} was not found in the selected directory.")
                 decompressor = zstandard.ZstdDecompressor(dict_data=self.dictionary)
                 with decompressor.stream_reader(raw) as reader:
                     raw = reader.read()
