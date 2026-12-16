@@ -16,6 +16,9 @@ CHANNEL_SOURCES = (*IDENTITY_MAPPING, "0", "1")
 
 def _encoder():
     name = "astcenc-none.exe" if os.name == "nt" else "astcenc-none"
+    bundled = Path(__file__).resolve().parent / "bin" / name
+    if bundled.is_file():
+        return str(bundled)
     build = Path(__file__).resolve().parent.parent / "build" / "astcenc" / "Source"
     for candidate in (build / name, build / "Release" / name):
         if candidate.is_file():

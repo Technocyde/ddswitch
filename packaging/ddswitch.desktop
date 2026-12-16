@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DDSwitch
+Comment=Drop. Convert. Done.
+Exec=ddswitch
+Icon=ddswitch
+Categories=Graphics;Utility;
+Terminal=false
+StartupWMClass=ddswitch

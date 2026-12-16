@@ -86,3 +86,34 @@ under the [Apache 2.0 license](licenses/astc-encoder.txt).
 Switch texture layout behavior was checked against
 [Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox), distributed
 under the [GNU GPL v3](licenses/Switch-Toolbox.txt).
+
+## Linux executable bundle
+
+For Linux x86-64, build the ASTC encoder as above and install the pinned build
+dependencies in the virtual environment. Python 3.14 and CMake are required.
+
+```sh
+.venv/bin/python -m pip install -r packaging/requirements-build.txt
+.venv/bin/python -m PyInstaller --noconfirm packaging/ddswitch.spec
+./dist/ddswitch/ddswitch
+```
+
+The `dist/ddswitch` directory is the executable bundle. Keep its contents
+together when moving it. The build uses the system's C library and requires a
+compatible Linux system. Build on the oldest Linux version you intend to support.
+
+To add the bundle to your application menu without administrator privileges,
+run the following command. Keep the bundle at its current location.
+
+```sh
+./packaging/install-user.sh
+```
+
+The installer writes or updates the desktop launcher and SVG icon in the user
+data directory. Run it again after building to switch an existing source
+launcher to the bundle.
+To remove it, delete `applications/ddswitch.desktop` and `icons/hicolor/scalable/apps/ddswitch.svg` in that directory.
+
+Executable bundles include third-party license texts and notices under
+`_internal/licenses`. See [runtime notices](licenses/runtime-notices.txt) for
+PySide6, Qt, Pillow, Zstandard and PyInstaller.

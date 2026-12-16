@@ -1,0 +1,6 @@
+PyInstaller==6.17.0
+pyinstaller-hooks-contrib==2026.11
+altgraph==0.17.5
+Pillow==13.0.0
+PySide6==6.12.1
+zstandard==0.26.0

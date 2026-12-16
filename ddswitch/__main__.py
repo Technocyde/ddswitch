@@ -3,7 +3,8 @@
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QSettings, QThread, QTimer, Qt, Signal
+from PySide6.QtCore import QSettings, QStandardPaths, QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QIcon, QPalette, QColor
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QMenuBar, QMessageBox, QProgressBar, QPushButton, QToolButton, QVBoxLayout,
@@ -13,6 +14,9 @@ from PySide6.QtWidgets import (
 
 from .conversion import CHANNEL_SOURCES, IDENTITY_MAPPING, convert
 from .dds import Format
+from . import __version__
+from .resources import ICON_PATH, LICENSE_PATH
+
 
 
 class ConversionBatch(QThread):
@@ -51,7 +55,6 @@ class Window(QWidget):
         super().__init__()
         self.setWindowTitle("DDSwitch")
         self.setAcceptDrops(True)
-        self.resize(430, 245)
         self.batch = None
         self.errors = []
         self.last_output = ""
@@ -134,8 +137,13 @@ class Window(QWidget):
         self.drop_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_area.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Plain)
         self.drop_area.setMinimumHeight(80)
+        border = QColor("#7954a8") if self.palette().color(QPalette.ColorRole.Window).lightness() > 128 else QColor("#b8a1da")
+        self.drop_area.setStyleSheet(f"QLabel {{ border: 1px solid {border.name()}; border-radius: 4px; }}")
 
         self.progress = QProgressBar()
+        progress_palette = self.progress.palette()
+        progress_palette.setColor(QPalette.ColorRole.Highlight, QColor("#69cbb3"))
+        self.progress.setPalette(progress_palette)
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
         self.status = QLabel("Ready")
@@ -148,6 +156,9 @@ class Window(QWidget):
         self.settings_action = file_menu.addAction("Settings…")
         self.settings_action.triggered.connect(self.open_settings)
         file_menu.addAction("Exit").triggered.connect(self.close)
+        help_menu = menu_bar.addMenu("Help")
+        help_menu.addAction("Instructions").triggered.connect(self.show_instructions)
+        help_menu.addAction("About DDSwitch").triggered.connect(self.show_about)
         layout.setMenuBar(menu_bar)
         layout.addLayout(modes)
         layout.addWidget(self.bntx_options)
@@ -157,10 +168,48 @@ class Window(QWidget):
         layout.addWidget(self.drop_area, 1)
         layout.addWidget(self.progress)
         layout.addWidget(self.status)
+        # Reserve room for the tallest mode, including expanded channel mapping.
+        self.bntx_options.hide()
+        self.mapping_panel.show()
+        dds_size = layout.totalSizeHint()
+        self.mapping_panel.hide()
+        self.format_options.hide()
+        self.dds_options.hide()
+        self.bntx_options.show()
+        bntx_size = layout.totalSizeHint()
+        size = dds_size.expandedTo(bntx_size)
+        self.setFixedSize(max(430, size.width()), size.height())
         self.mode.currentIndexChanged.connect(self.mode_changed)
         self.format.currentTextChanged.connect(lambda text: self.settings.setValue("dds_format", text))
         self.mipmaps.toggled.connect(lambda checked: self.settings.setValue("mipmaps", checked))
         self.update_controls()
+
+    def show_instructions(self):
+        QMessageBox.information(
+            self, "Instructions",
+            "Choose a conversion mode and drop files onto the window. "
+            "DDSwitch saves outputs beside the dropped files.\n\n"
+            "For PNG → DDS, choose a format and optionally enable mipmaps or channel mapping.\n\n"
+            "For PNG → BNTX, browse for the original texture, then drop a PNG with matching dimensions. "
+            "If a BNTX.ZS file requires a dictionary, choose its directory under File → Settings.",
+        )
+
+    def show_about(self):
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("About DDSwitch")
+        dialog.setIconPixmap(QIcon(str(ICON_PATH)).pixmap(64, 64))
+        dialog.setTextFormat(Qt.TextFormat.RichText)
+        dialog.setText(
+            f"<b>DDSwitch v{__version__}</b><br>Drop. Convert. Done.<br><br>"
+            "Copyright © 2026 Technocyde<br>MIT License"
+        )
+        dialog.setInformativeText(
+            'DDS handling adapted from <a href="https://github.com/matyalatte/Blender-DDS-Addon">Blender-DDS-Addon</a> (MIT).<br>'
+            'ASTC compression by <a href="https://github.com/ARM-software/astc-encoder">ARM astc-encoder</a> (Apache 2.0).<br>'
+            'Texture layout checked against <a href="https://github.com/KillzXGaming/Switch-Toolbox">Switch Toolbox</a> (GPL v3).'
+        )
+        dialog.setDetailedText(LICENSE_PATH.read_text(encoding="utf-8"))
+        dialog.exec()
 
     def mode_changed(self):
         self.settings.setValue("conversion_mode", self.mode.currentData())
@@ -316,6 +365,11 @@ class Window(QWidget):
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationName("ddswitch")
+    if QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, "ddswitch.desktop"):
+        app.setDesktopFileName("ddswitch")
+    if not app.platformName().startswith("wayland"):
+        app.setWindowIcon(QIcon(str(ICON_PATH)))
     window = Window()
     window.show()
     return app.exec()

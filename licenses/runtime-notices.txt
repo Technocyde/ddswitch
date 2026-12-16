@@ -1,0 +1,13 @@
+DDSwitch uses PySide6 and Qt under the GNU Lesser General Public License
+version 3 or other licenses offered by The Qt Company. The Qt libraries are
+dynamically linked. License texts and notices from the installed distributions
+are included with executable bundles when provided by those distributions.
+
+PySide6 and Qt source code is available at https://code.qt.io/cgit/pyside/
+and https://code.qt.io/cgit/qt/. PySide6 is distributed by The Qt Company.
+
+Pillow is distributed under the MIT-CMU License.
+Zstandard Python bindings are distributed under the BSD 3-Clause License.
+PyInstaller's bootloader is distributed under GPL version 2 or later with a
+special exception for applications built with PyInstaller. Its distribution
+license and notices are included in executable bundles.
