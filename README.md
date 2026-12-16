@@ -1,6 +1,6 @@
 # DDSwitch
 
-DDSwitch converts PNG and 2D ASTC 5×5 DDS textures using drag and drop.
+DDSwitch converts PNG, 2D ASTC 5×5 DDS and supported BNTX textures using drag and drop.
 Choose a direction, then drop one or more matching files onto the window.
 
 For PNG → DDS, choose `ASTC_5X5_UNORM` (the default) or
@@ -16,6 +16,15 @@ For PNG → DDS, expand **Channel mapping** to select a source for each output
 RGBA channel. Choose R, G, B, A, Zero (0), or One (255). Mapping is applied
 before mipmaps and compression. A custom mapping produces RGBA output.
 **Reset** restores the original channel order.
+
+For **BNTX → PNG**, drop a BNTX or BNTX.ZS file. For **PNG → BNTX**,
+choose the original BNTX template and drop a PNG with matching dimensions.
+DDSwitch applies the template's channel selectors and preserves its mipmaps
+and layout. Select a Zstandard dictionary if the compressed file requires one.
+The supported BNTX layout is a single 2D ASTC 5×5 texture using Orin
+block-linear layout with block height 1. Repeated channel selectors are
+supported for extraction. Other layouts and replacement of textures with
+repeated channel selectors are rejected.
 
 Outputs are saved beside their sources. If a name is taken, DDSwitch tries
 numbered names such as `texture (1).png`.
@@ -73,3 +82,6 @@ under the [MIT license](licenses/Blender-DDS-Addon.txt). Compression and
 decompression use [ARM astc-encoder](https://github.com/ARM-software/astc-encoder),
 copyright 2020–2026 Arm Limited,
 under the [Apache 2.0 license](licenses/astc-encoder.txt).
+Switch texture layout behavior was checked against
+[Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox), distributed
+under the [GNU GPL v3](licenses/Switch-Toolbox.txt).
