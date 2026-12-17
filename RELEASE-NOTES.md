@@ -2,8 +2,12 @@
 
 - Added all 14 standard ASTC 2D block sizes in UNORM and sRGB for DDS and BNTX.
 - Added BC7 UNORM and sRGB encoding and decoding with full-range alpha.
+- Added two-channel BC5 UNORM encoding and decoding for DDS and BNTX.
+- Fixed ASTC decoding and replacement for Orin textures with taller GPU blocks by using the declared block height and adjusting it at each mip.
 - sRGB mip generation filters RGB in linear light and alpha separately.
-- BNTX replacement uses the original texture's format and preserves its mip chain and metadata. Support remains limited to single 2D Orin textures with block height 1.
+- BNTX replacement uses the original texture's format and preserves its mip chain and metadata. Support remains limited to single 2D Orin textures.
+
+Expanded ASTC and BC7 replacements passed manual in-game testing. BC5 and the corrected taller block layouts passed local conversion tests and await in-game verification.
 
 # DDSwitch v0.1.0
 

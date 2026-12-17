@@ -166,6 +166,9 @@ def encode_level(pixels, format, temp, encoder):
             red.convert("RGB").save(encoded, format="DDS", pixel_format="BC5")
             blocks = encoded.getvalue()[148:]
             return b"".join(blocks[i:i + 8] for i in range(0, len(blocks), 16))
+        if format == Format.BC5_UNORM:
+            pixels.convert("RGB").save(encoded, format="DDS", pixel_format="BC5")
+            return encoded.getvalue()[148:]
         rgba = pixels.convert("RGBA")
         rgba.putalpha(rgba.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
         rgba.save(encoded, format="DDS", pixel_format="DXT1")
@@ -232,6 +235,9 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
     if format == Format.BC4_UNORM:
         pixels = pixels.convert("RGBA").getchannel("R")
         mode = "L"
+    elif format == Format.BC5_UNORM:
+        pixels = pixels.convert("RGB")
+        mode = "RGB"
     if max(width, height) >= 2**24:
         raise ValueError("PNG dimensions exceed the supported limit.")
 
@@ -247,7 +253,7 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
                     pixels = decode_level(blocks, w, h, format, target.parent, encoder).convert(mode)
             else:
                 if pixels.size != (w, h):
-                    if format.srgb or (remap and format != Format.BC4_UNORM):
+                    if format.srgb or (remap and format not in (Format.BC4_UNORM, Format.BC5_UNORM)):
                         rgba = pixels.convert("RGBA")
                         pixels = Image.merge("RGBA", [
                             resize_channel(band, (w, h), format.srgb and channel != "A")

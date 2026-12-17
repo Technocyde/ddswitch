@@ -8,7 +8,7 @@ from enum import IntEnum
 
 
 SUPPORTED_FORMATS = (
-    "Supported formats: ASTC 2D (14 block sizes), BC1 and BC7 in UNORM/sRGB, and BC4 UNORM."
+    "Supported formats: ASTC 2D (14 block sizes), BC1 and BC7 in UNORM/sRGB, plus BC4 and BC5 UNORM."
 )
 
 # ASTC DDS format IDs follow the reserved DXGI assignments used by texture tools.
@@ -50,6 +50,7 @@ class Format(IntEnum):
     BC1_UNORM = 71
     BC1_SRGB = 72
     BC4_UNORM = 80
+    BC5_UNORM = 83
     BC7_UNORM = 98
     BC7_SRGB = 99
 
@@ -140,8 +141,11 @@ LEGACY_FORMATS = {
     b"DXT1": Format.BC1_UNORM,
     b"ATI1": Format.BC4_UNORM,
     b"BC4U": Format.BC4_UNORM,
+    b"ATI2": Format.BC5_UNORM,
+    b"BC5U": Format.BC5_UNORM,
+    b"3DC2": Format.BC5_UNORM,
 }
-LEGACY_OUTPUT = {Format.BC1_UNORM: b"DXT1", Format.BC4_UNORM: b"BC4U"}
+LEGACY_OUTPUT = {Format.BC1_UNORM: b"DXT1", Format.BC4_UNORM: b"BC4U", Format.BC5_UNORM: b"BC5U"}
 
 
 def write_header(file, width, height, count, format, mode):
@@ -201,6 +205,8 @@ def read_header(file):
         mode = CHANNEL_LAYOUTS.get(header.channel_layout, mode)
     if format == Format.BC4_UNORM:
         mode = "L"
+    elif format == Format.BC5_UNORM:
+        mode = "RGB"
 
     width, height = header.width, header.height
     count = header.mipmap_num or 1

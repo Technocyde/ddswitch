@@ -18,6 +18,7 @@ BNTX_FORMATS = {
     0x1a01: Format.BC1_UNORM,
     0x1a06: Format.BC1_SRGB,
     0x1d01: Format.BC4_UNORM,
+    0x1e01: Format.BC5_UNORM,
     0x2001: Format.BC7_UNORM,
     0x2006: Format.BC7_SRGB,
 }
@@ -39,8 +40,11 @@ def _align(value, alignment):
     return (value + alignment - 1) // alignment * alignment
 
 
-def _address(x, y, pitch):
-    return ((y // 8) * pitch * 8 + (x // 64) * 512
+def _address(x, y, pitch, block_height):
+    # Block height counts vertically stacked 64-byte × 8-row GOBs.
+    block_rows = 8 * block_height
+    return ((y // block_rows) * pitch * block_rows
+            + (x // 64) * 512 * block_height + ((y % block_rows) // 8) * 512
             + ((x % 64) // 32) * 256 + ((y % 8) // 4) * 128
             + ((x % 32) // 16) * 64 + (y % 4) * 16 + x % 16)
 
@@ -88,7 +92,7 @@ class Texture:
         self.width, self.height, depth, arrays = _unpack(raw, "<4I", brti + 0x24)
         self.mips = _unpack(raw, "<H", brti + 0x16)[0]
         fmt = _unpack(raw, "<I", brti + 0x1c)[0]
-        layout = _unpack(raw, "<I", brti + 0x38)[0]
+        height_log2, layout = _unpack(raw, "<II", brti + 0x34)
         size, alignment = _unpack(raw, "<II", brti + 0x50)
         self.selectors = tuple(raw[brti + 0x58:brti + 0x5c])
         dimension = _unpack(raw, "<I", brti + 0x5c)[0]
@@ -100,7 +104,7 @@ class Texture:
                 or dimension != 1
                 or not self.mips or self.mips > max(self.width, self.height).bit_length()):
             raise ValueError("Only single 2D BNTX textures with valid mip counts are supported.")
-        if layout != 0x100c9 or raw[brti + 0x10:brti + 0x12] != b"\x09\x02":
+        if layout != 0x100c9 or height_log2 > 5 or raw[brti + 0x10:brti + 0x12] != b"\x09\x02":
             raise ValueError("Unsupported Orin texture layout or block height.")
         if not alignment or alignment & (alignment - 1) or any(s > 5 for s in self.selectors):
             raise ValueError("Unsupported BNTX alignment or channel selectors.")
@@ -110,11 +114,16 @@ class Texture:
         mip_table = _unpack(raw, "<Q", brti + 0x70)[0]
         self.offsets = _unpack(raw, f"<{self.mips}Q", mip_table)
         self.sizes = []
+        self.block_heights = []
         for level, offset in enumerate(self.offsets):
             width = max(1, self.width >> level)
             height = max(1, self.height >> level)
             bw, bh = self.format.blocks(width, height)
-            size_mip = _align(bw * self.format.block_bytes, 64) * _align(bh, 8)
+            # Small mips use the next power of two in GOB rows, capped at the base height.
+            gob_rows = _align(bh, 8) // 8
+            block_height = 1 << min(height_log2, (gob_rows - 1).bit_length())
+            self.block_heights.append(block_height)
+            size_mip = _align(bw * self.format.block_bytes, 64) * _align(bh, 8 * block_height)
             self.sizes.append(size_mip)
             if offset % alignment or offset + size_mip > len(raw):
                 raise ValueError("Invalid BNTX mip offset or size.")
@@ -128,9 +137,10 @@ class Texture:
         bw, bh = self.format.blocks(width, height)
         block_bytes = self.format.block_bytes
         pitch = _align(bw * block_bytes, 64)
+        block_height = self.block_heights[level]
         for y in range(bh):
             for x in range(bw):
-                yield self.offsets[level] + _address(x * block_bytes, y, pitch)
+                yield self.offsets[level] + _address(x * block_bytes, y, pitch, block_height)
 
     def blocks(self, level):
         size = self.format.block_bytes
@@ -161,7 +171,8 @@ class Texture:
                          and not ImageChops.difference(bands[0], bands[2]).getbbox())
         mapping = {}
         for index, selector in enumerate(self.selectors):
-            if selector < 2:
+            # BC5 only stores red and green. Blue and alpha are implicit (0, 1).
+            if selector < 2 or (self.format == Format.BC5_UNORM and selector > 3):
                 continue
             channel = bands[index]
             if selector not in mapping:
