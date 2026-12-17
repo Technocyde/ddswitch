@@ -7,31 +7,73 @@ import ctypes as c
 from enum import IntEnum
 
 
-SUPPORTED_FORMATS = "Supported formats: ASTC 5×5 UNORM/sRGB, BC1 UNORM/sRGB and BC4 UNORM."
+SUPPORTED_FORMATS = (
+    "Supported formats: ASTC 2D (14 block sizes), BC1 and BC7 in UNORM/sRGB, and BC4 UNORM."
+)
+
+# ASTC DDS format IDs follow the reserved DXGI assignments used by texture tools.
+ASTC_BLOCK_SIZES = (
+    (4, 4), (5, 4), (5, 5), (6, 5), (6, 6), (8, 5), (8, 6),
+    (8, 8), (10, 5), (10, 6), (10, 8), (10, 10), (12, 10), (12, 12),
+)
 
 
 class Format(IntEnum):
+    ASTC_4X4_UNORM = 134
+    ASTC_4X4_UNORM_SRGB = 135
+    ASTC_5X4_UNORM = 138
+    ASTC_5X4_UNORM_SRGB = 139
     ASTC_5X5_UNORM = 142
     ASTC_5X5_UNORM_SRGB = 143
+    ASTC_6X5_UNORM = 146
+    ASTC_6X5_UNORM_SRGB = 147
+    ASTC_6X6_UNORM = 150
+    ASTC_6X6_UNORM_SRGB = 151
+    ASTC_8X5_UNORM = 154
+    ASTC_8X5_UNORM_SRGB = 155
+    ASTC_8X6_UNORM = 158
+    ASTC_8X6_UNORM_SRGB = 159
+    ASTC_8X8_UNORM = 162
+    ASTC_8X8_UNORM_SRGB = 163
+    ASTC_10X5_UNORM = 166
+    ASTC_10X5_UNORM_SRGB = 167
+    ASTC_10X6_UNORM = 170
+    ASTC_10X6_UNORM_SRGB = 171
+    ASTC_10X8_UNORM = 174
+    ASTC_10X8_UNORM_SRGB = 175
+    ASTC_10X10_UNORM = 178
+    ASTC_10X10_UNORM_SRGB = 179
+    ASTC_12X10_UNORM = 182
+    ASTC_12X10_UNORM_SRGB = 183
+    ASTC_12X12_UNORM = 186
+    ASTC_12X12_UNORM_SRGB = 187
     BC1_UNORM = 71
     BC1_SRGB = 72
     BC4_UNORM = 80
+    BC7_UNORM = 98
+    BC7_SRGB = 99
 
     @property
     def is_astc(self):
-        return self in (Format.ASTC_5X5_UNORM, Format.ASTC_5X5_UNORM_SRGB)
+        return self >= Format.ASTC_4X4_UNORM
 
     @property
     def srgb(self):
-        return self in (Format.ASTC_5X5_UNORM_SRGB, Format.BC1_SRGB)
+        return self.name.endswith("_SRGB")
 
     @property
     def block_bytes(self):
-        return 16 if self.is_astc else 8
+        return 8 if self in (Format.BC1_UNORM, Format.BC1_SRGB, Format.BC4_UNORM) else 16
+
+    @property
+    def block_size(self):
+        if self.is_astc:
+            return ASTC_BLOCK_SIZES[(self - Format.ASTC_4X4_UNORM) // 4]
+        return 4, 4
 
     def blocks(self, width, height):
-        edge = 5 if self.is_astc else 4
-        return (width + edge - 1) // edge, (height + edge - 1) // edge
+        x, y = self.block_size
+        return (width + x - 1) // x, (height + y - 1) // y
 
 
 class DDSPixelFormat(c.LittleEndianStructure):
@@ -87,7 +129,14 @@ def mip_sizes(width, height, count, format=Format.ASTC_5X5_UNORM):
 
 CHANNEL_LAYOUTS = {b"L": "L", b"LA": "LA", b"RGB": "RGB", b"RGBA": "RGBA"}
 LEGACY_FORMATS = {
+    b"AS44": Format.ASTC_4X4_UNORM,
     b"AS55": Format.ASTC_5X5_UNORM,
+    b"AS66": Format.ASTC_6X6_UNORM,
+    b"AS85": Format.ASTC_8X5_UNORM,
+    b"AS86": Format.ASTC_8X6_UNORM,
+    b"BC7L": Format.BC7_UNORM,
+    b"BC7 ": Format.BC7_UNORM,
+    b"BC7": Format.BC7_UNORM,
     b"DXT1": Format.BC1_UNORM,
     b"ATI1": Format.BC4_UNORM,
     b"BC4U": Format.BC4_UNORM,

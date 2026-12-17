@@ -23,7 +23,7 @@ from importlib.metadata import version
 directory = Path("build/release/notices")
 license_file = Path(sys.base_prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "LICENSE.txt"
 (directory / "CPython-LICENSE.txt").write_bytes(license_file.read_bytes())
-packages = ("PySide6-Essentials", "shiboken6", "Pillow", "zstandard", "PyInstaller")
+packages = ("PySide6-Essentials", "shiboken6", "Pillow", "ispc-texcomp", "zstandard", "PyInstaller")
 (directory / "versions.txt").write_text(
     f"CPython {sys.version.split()[0]}\nastc-encoder 5.7.1\n"
     + "".join(f"{package} {version(package)}\n" for package in packages),

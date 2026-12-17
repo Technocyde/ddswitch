@@ -20,7 +20,7 @@ Its lightweight, drag-and-drop interface eliminates the need for command-line te
 ## Features
 
 - PNG to DDS and DDS to PNG conversion.
-- ASTC 5×5 UNORM and sRGB, BC1 UNORM and sRGB, and BC4 UNORM compression.
+- All 14 standard 2D ASTC block sizes, BC1 and BC7 in UNORM and sRGB, and BC4 UNORM.
 - Optional mipmap generation.
 - Custom RGBA channel mapping.
 - Nintendo Switch BNTX texture extraction and replacement.
@@ -44,7 +44,7 @@ All packages include the required runtime dependencies and ASTC encoder. A separ
 
 Download the AppImage, enable executable permissions through your file manager and double-click to launch.
 
-Alternatively, from a terminal:
+Alternatively, from a terminal, substituting the filename you downloaded:
 
 ```sh
 chmod +x ddswitch-v0.1.0-linux-x86_64.AppImage
@@ -85,7 +85,7 @@ When an output already exists, choose **Replace**, **Rename** or **Cancel**. Ren
 
 | Conversion | Details |
 | --- | --- |
-| PNG → DDS | ASTC 5×5 or BC1 in UNORM or sRGB, and BC4 UNORM. Optional mipmaps and channel mapping. |
+| PNG → DDS | ASTC 2D, BC1 and BC7 in UNORM or sRGB, and BC4 UNORM. Optional mipmaps and channel mapping. |
 | DDS → PNG | Extracts the base mip of supported DDS textures. BC4 exports as an 8-bit grayscale PNG. |
 | BNTX / BNTX.ZS → PNG | Extracts the base mip and applies the original channel selectors. |
 | PNG → BNTX / BNTX.ZS | Replaces texture data while preserving the original mip chain, channel selectors and container layout. |
@@ -104,9 +104,9 @@ For compressed textures requiring a Zstandard dictionary, configure the dictiona
 
 ### Texture formats
 
-- DDS and BNTX support single 2D textures in the formats listed above. BNTX requires the supported Orin block-linear layout with block height 1.
-- Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB is written with a DX10 header. BC4 accepts BC4U, ATI1 and DX10 headers.
-- Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores only the mapped red channel.
+- DDS and BNTX support single 2D textures in the formats listed above. BNTX requires the supported Orin block-linear layout with block height 1. Some textures with matching format and layout codes use a different edge-block arrangement and may fail to decode.
+- Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB and both BC7 variants are written with DX10 headers. BC4 accepts BC4U, ATI1 and DX10 headers.
+- Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores only the mapped red channel. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
 
 BC1 sRGB albedo and BC4 UNORM ambient occlusion replacements were verified in-game, along with ASTC 5×5 UNORM normal map replacement.
 
@@ -126,9 +126,10 @@ The unsigned Windows x86-64 package has been successfully tested under Wine, inc
 
 ### Requirements
 
-- Python 3.10 or newer
+- Python 3.11 or newer
 - PySide6 Essentials
 - Pillow
+- ispc-texcomp
 - Zstandard
 - Arm ASTC Encoder
 
@@ -213,7 +214,8 @@ DDSwitch is distributed under the [MIT License](LICENSE).
 
 - [Arm ASTC Encoder](https://github.com/ARM-software/astc-encoder) — ASTC compression and decompression.
 - [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon) — adapted DDS header handling.
-- [Pillow](https://python-pillow.org/) — image processing and BC compression and decompression.
+- [Pillow](https://python-pillow.org/) — image processing, BC1/BC4 compression and BC decompression.
+- [ISPC Texture Compressor](https://github.com/GameTechDev/ISPCTextureCompressor) and [ispc-texcomp](https://github.com/K0lb3/ispc_texcomp_py) — BC7 compression.
 - [Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox) — Switch texture layout reference.
 - [Qt for Python](https://wiki.qt.io/Qt_for_Python) — application framework.
 

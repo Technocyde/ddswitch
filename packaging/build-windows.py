@@ -65,7 +65,7 @@ def build():
                 name = f"astc-encoder-{ASTC_VERSION}.txt" if len(parts) == 1 else parts[-1]
                 with source.extractfile(member) as contents:
                     (notices / name).write_bytes(contents.read())
-    packages = ("PySide6-Essentials", "shiboken6", "Pillow", "zstandard", "PyInstaller")
+    packages = ("PySide6-Essentials", "shiboken6", "Pillow", "ispc-texcomp", "zstandard", "PyInstaller")
     (notices / "versions.txt").write_text(
         f"CPython {platform.python_version()}\nastc-encoder {ASTC_VERSION} (Windows SSE2)\n"
         + "".join(f"{package} {version(package)}\n" for package in packages),

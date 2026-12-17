@@ -1,4 +1,4 @@
-# DDSwitch v0.1.0 corresponding source
+# DDSwitch corresponding source
 
 DDSwitch is MIT licensed. The Linux bundle contains separately licensed
 libraries and tools. See [runtime notices](runtime-notices.txt), the
@@ -15,6 +15,8 @@ included in the bundle.
 | CPython 3.12.16 (Linux) | [CPython 3.12.16 source archive](https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz) |
 | CPython 3.12.10 (Windows) | [CPython 3.12.10 source archive](https://www.python.org/ftp/python/3.12.10/Python-3.12.10.tar.xz) |
 | Pillow 13.0.0 | [Pillow 13.0.0 source distribution](https://files.pythonhosted.org/packages/source/p/pillow/pillow-13.0.0.tar.gz) |
+| ispc-texcomp 1.0.1 | [PyPI source distribution](https://files.pythonhosted.org/packages/f5/95/7bcdf50c697780093e6fe08e32fb43c48ab9a96fd6065f2ea33efcb13f9c/ispc_texcomp-1.0.1.tar.gz) and [binding source revision](https://github.com/K0lb3/ispc_texcomp_py/tree/f30953391a9b6c619a4dc2a9e3c1cf19ae4bee9f) |
+| ISPC Texture Compressor | [Pinned compressor source revision](https://github.com/GameTechDev/ISPCTextureCompressor/tree/cd0ef2cf78a80db293d7609100f027960f9e7205) |
 | python-zstandard 0.26.0 | [python-zstandard 0.26.0 source distribution](https://files.pythonhosted.org/packages/source/z/zstandard/zstandard-0.26.0.tar.gz) |
 | Arm astc-encoder 5.7.1 | [astc-encoder 5.7.1 source archive](https://github.com/ARM-software/astc-encoder/archive/refs/tags/5.7.1.tar.gz) |
 | PyInstaller 6.17.0 | [PyInstaller 6.17.0 source archive](https://github.com/pyinstaller/pyinstaller/archive/refs/tags/v6.17.0.tar.gz) |

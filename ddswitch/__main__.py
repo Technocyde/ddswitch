@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .conversion import CHANNEL_SOURCES, IDENTITY_MAPPING, convert
-from .dds import Format
+from .dds import Format, SUPPORTED_FORMATS
 from . import __version__
 from .resources import ICON_PATH, LICENSE_PATH
 
@@ -96,7 +96,10 @@ class Window(QWidget):
         bntx_options_layout.addWidget(self.template_button, 1, 1)
 
         self.format = QComboBox()
+        self.format.setMaxVisibleItems(12)
         for format in Format:
+            if format == Format.BC1_UNORM:
+                self.format.insertSeparator(self.format.count())
             self.format.addItem(format.name, format)
         saved_format = self.format.findText(self.settings.value("dds_format", Format.ASTC_5X5_UNORM.name))
         self.format.setCurrentIndex(max(0, saved_format))
@@ -198,7 +201,7 @@ class Window(QWidget):
             "Choose a conversion mode and drop files onto the window. "
             "DDSwitch saves outputs beside the dropped files. For existing outputs, choose Replace, Rename or Cancel. "
             "Existing files are replaced only after successful conversion.\n\n"
-            "Supported formats are ASTC 5×5 UNORM/sRGB, BC1 UNORM/sRGB and BC4 UNORM.\n\n"
+            f"{SUPPORTED_FORMATS}\n\n"
             "For PNG → DDS, choose a format and optionally enable mipmaps or channel mapping.\n\n"
             "For PNG → BNTX, browse for the original texture, then drop a PNG with matching dimensions. You can replace the original file in place. "
             "If a BNTX.ZS file requires a dictionary, choose its directory under File → Settings.",
@@ -216,7 +219,8 @@ class Window(QWidget):
         dialog.setInformativeText(
             'DDS handling adapted from <a href="https://github.com/matyalatte/Blender-DDS-Addon">Blender-DDS-Addon</a> (MIT).<br>'
             'ASTC compression by <a href="https://github.com/ARM-software/astc-encoder">ARM astc-encoder</a> (Apache 2.0).<br>'
-            'BC compression by <a href="https://python-pillow.org/">Pillow</a> (MIT-CMU).<br>'
+            'BC7 encoding by <a href="https://github.com/GameTechDev/ISPCTextureCompressor">ISPC Texture Compressor</a> (MIT).<br>'
+            'BC image handling by <a href="https://python-pillow.org/">Pillow</a> (MIT-CMU).<br>'
             'Texture layout checked against <a href="https://github.com/KillzXGaming/Switch-Toolbox">Switch Toolbox</a> (GPL v3).'
         )
         dialog.setDetailedText(LICENSE_PATH.read_text(encoding="utf-8"))

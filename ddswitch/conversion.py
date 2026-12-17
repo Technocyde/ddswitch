@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+import ispc_texcomp
 from PIL import Image, ImageChops, PngImagePlugin
 
 from .dds import Format, mip_sizes, read_header, write_header
@@ -55,9 +56,9 @@ def _run_encoder(encoder, *args):
         raise RuntimeError(details or f"astcenc exited with code {result.returncode}.")
 
 
-def _astc_header(width, height):
+def _astc_header(width, height, format):
     # ARM's .astc file header (magic, block dimensions, 24-bit image dimensions).
-    return (b"\x13\xab\xa1\x5c\x05\x05\x01"
+    return (b"\x13\xab\xa1\x5c" + bytes((*format.block_size, 1))
             + width.to_bytes(3, "little") + height.to_bytes(3, "little")
             + b"\x01\x00\x00")
 
@@ -116,12 +117,33 @@ def _remap_channels(pixels, channel_mapping):
 
 
 def _encode_astc_png(png, astc, width, height, size, format, encoder):
+    block_width, block_height = format.block_size
     _run_encoder(encoder, "-cs" if format.srgb else "-cl",
-                 png, astc, "5x5", "-medium", "-silent")
+                 png, astc, f"{block_width}x{block_height}", "-medium", "-silent")
     data = astc.read_bytes()
-    if len(data) != 16 + size or data[:16] != _astc_header(width, height):
+    if len(data) != 16 + size or data[:16] != _astc_header(width, height, format):
         raise RuntimeError("Unexpected ASTC encoder output.")
     return data[16:]
+
+
+def _encode_bc7(pixels):
+    rgba = pixels.convert("RGBA")
+    width, height = rgba.size
+    padded_width, padded_height = (width + 3) & ~3, (height + 3) & ~3
+    if rgba.size != (padded_width, padded_height):
+        # ISPC requires full blocks. Extend the right and bottom edge texels.
+        padded = Image.new("RGBA", (padded_width, padded_height))
+        padded.paste(rgba)
+        if padded_width != width:
+            right = rgba.crop((width - 1, 0, width, height))
+            padded.paste(right.resize((padded_width - width, height), Image.Resampling.NEAREST), (width, 0))
+        if padded_height != height:
+            bottom = padded.crop((0, height - 1, padded_width, height))
+            padded.paste(bottom.resize((padded_width, padded_height - height), Image.Resampling.NEAREST), (0, height))
+        rgba = padded
+    profile = "basic" if rgba.getchannel("A").getextrema() == (255, 255) else "alpha_basic"
+    surface = ispc_texcomp.RGBASurface(rgba.tobytes(), padded_width, padded_height)
+    return ispc_texcomp.compress_blocks_bc7(surface, ispc_texcomp.BC7EncSettings.from_profile(profile))
 
 
 def encode_level(pixels, format, temp, encoder):
@@ -133,6 +155,9 @@ def encode_level(pixels, format, temp, encoder):
         rgba.save(png)
         size = next(mip_sizes(width, height, 1, format))[2]
         return _encode_astc_png(png, temp / "level.astc", width, height, size, format, encoder)
+
+    if format in (Format.BC7_UNORM, Format.BC7_SRGB):
+        return _encode_bc7(pixels)
 
     with BytesIO() as encoded:
         if format == Format.BC4_UNORM:
@@ -150,14 +175,14 @@ def encode_level(pixels, format, temp, encoder):
 def decode_level(blocks, width, height, format, temp, encoder):
     if format.is_astc:
         astc, png = temp / "level.astc", temp / "decoded.png"
-        astc.write_bytes(_astc_header(width, height) + blocks)
+        astc.write_bytes(_astc_header(width, height, format) + blocks)
         _run_encoder(encoder, "-ds" if format.srgb else "-dl", astc, png, "-silent")
         with Image.open(png) as image:
             return image.copy()
     with BytesIO() as dds:
-        # Both BC1 colour spaces share the same blocks. Label the final PNG
-        # separately so decoding never converts the stored samples.
-        stored = Format.BC4_UNORM if format == Format.BC4_UNORM else Format.BC1_UNORM
+        # Decode the numeric samples unchanged and label colour space in the PNG.
+        stored = {Format.BC1_SRGB: Format.BC1_UNORM,
+                  Format.BC7_SRGB: Format.BC7_UNORM}.get(format, format)
         write_header(dds, width, height, 1, stored, "RGBA")
         dds.write(blocks)
         dds.seek(0)
@@ -173,6 +198,8 @@ def save_png(pixels, target, format):
 
 
 def resize_channel(channel, size, linearize=False):
+    if channel.size == size:
+        return channel
     if not linearize:
         return channel.resize(size, Image.Resampling.BOX)
     samples = (value / 255 for value in range(256))
@@ -220,10 +247,10 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
                     pixels = decode_level(blocks, w, h, format, target.parent, encoder).convert(mode)
             else:
                 if pixels.size != (w, h):
-                    if format == Format.BC1_SRGB or (remap and format != Format.BC4_UNORM):
+                    if format.srgb or (remap and format != Format.BC4_UNORM):
                         rgba = pixels.convert("RGBA")
                         pixels = Image.merge("RGBA", [
-                            resize_channel(band, (w, h), format == Format.BC1_SRGB and channel != "A")
+                            resize_channel(band, (w, h), format.srgb and channel != "A")
                             for channel, band in zip("RGBA", rgba.split())
                         ])
                     else:

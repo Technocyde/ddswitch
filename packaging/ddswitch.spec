@@ -17,7 +17,7 @@ if not encoder.is_file():
     raise SystemExit("Run the build script for this platform first.")
 
 notices = []
-for package in ("Pillow", "zstandard", "PySide6-Essentials", "shiboken6", "PyInstaller"):
+for package in ("Pillow", "ispc-texcomp", "zstandard", "PySide6-Essentials", "shiboken6", "PyInstaller"):
     notices += copy_metadata(package)
     distribution = metadata.distribution(package)
     for file in distribution.files or ():

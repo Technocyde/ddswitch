@@ -8,3 +8,4 @@ packaging==26.4
 setuptools==84.2.1
 pywin32-ctypes==0.2.3; sys_platform == "win32"
 pefile==2024.8.26; sys_platform == "win32"
+ispc-texcomp==1.0.1

@@ -44,3 +44,6 @@ https://github.com/pyinstaller/pyinstaller/tree/v6.17.0
 
 Switch Toolbox is a format reference. Its source code and binaries are
 not included in DDSwitch. Switch-Toolbox.txt records its upstream license.
+
+ispc-texcomp 1.0.1 and Intel ISPC Texture Compressor (MIT)
+BC7 encoding. See the binding wheel license and ISPCTextureCompressor.txt.

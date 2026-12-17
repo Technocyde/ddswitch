@@ -11,16 +11,21 @@ from .conversion import (
     _choose_output, _encoder, _png_pixels, _publish_output, _remap_channels,
     decode_level, encode_level, resize_channel, save_png,
 )
-from .dds import Format, SUPPORTED_FORMATS
+from .dds import ASTC_BLOCK_SIZES, Format, SUPPORTED_FORMATS
 
 
 BNTX_FORMATS = {
-    0x2f01: Format.ASTC_5X5_UNORM,
-    0x2f06: Format.ASTC_5X5_UNORM_SRGB,
     0x1a01: Format.BC1_UNORM,
     0x1a06: Format.BC1_SRGB,
     0x1d01: Format.BC4_UNORM,
+    0x2001: Format.BC7_UNORM,
+    0x2006: Format.BC7_SRGB,
 }
+for index in range(len(ASTC_BLOCK_SIZES)):
+    surface = (0x2d + index) << 8
+    dxgi = Format.ASTC_4X4_UNORM + 4 * index
+    BNTX_FORMATS[surface | 1] = Format(dxgi)
+    BNTX_FORMATS[surface | 6] = Format(dxgi + 1)
 
 
 def _unpack(data, fmt, offset):
@@ -198,7 +203,7 @@ class Texture:
                     original = decode_level(self.blocks(level), width, height, self.format, temp, encoder)
                     bands = list(original.convert("RGBA").split())
                     for selector, (_, channel) in mapping.items():
-                        linearize = self.format == Format.BC1_SRGB and selector != 5
+                        linearize = self.format.srgb and selector != 5
                         bands[selector - 2] = resize_channel(channel, (width, height), linearize)
                     pixels = Image.merge("RGBA", bands)
                 blocks = encode_level(pixels, self.format, temp, encoder)

@@ -1,3 +1,4 @@
 Pillow>=12
 PySide6-Essentials>=6.5
 zstandard>=0.22
+ispc-texcomp==1.0.1
