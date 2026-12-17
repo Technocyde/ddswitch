@@ -1,13 +1,13 @@
 # DDSwitch v0.1.1
 
-- Added all 14 standard ASTC 2D block sizes in UNORM and sRGB for DDS and BNTX.
-- Added BC7 UNORM and sRGB encoding and decoding with full-range alpha.
-- Added two-channel BC5 UNORM encoding and decoding for DDS and BNTX.
-- Fixed ASTC decoding and replacement for Orin textures with taller GPU blocks by using the declared block height and adjusting it at each mip.
+- Expanded ASTC support to all 14 standard 2D block sizes in UNORM and sRGB.
+- Added BC7 UNORM and sRGB with full-range alpha, and two-channel BC5 UNORM.
+- Fixed BNTX extraction and replacement for Orin textures that use taller GPU blocks. The original block height, mip offsets and container metadata are preserved.
 - sRGB mip generation filters RGB in linear light and alpha separately.
-- BNTX replacement uses the original texture's format and preserves its mip chain and metadata. Support remains limited to single 2D Orin textures.
 
-Expanded ASTC and BC7 replacements passed manual in-game testing. BC5 and the corrected taller block layouts passed local conversion tests and await in-game verification.
+Representative ASTC and BC texture replacements passed manual in-game testing. BNTX support covers single 2D Orin textures.
+
+The Linux x86-64 AppImage and TAR.GZ and Windows x86-64 portable ZIP include the required codecs. Keep the extracted files together when using an archive. See the README for launch instructions and platform requirements. SHA-256 checksums accompany each download.
 
 # DDSwitch v0.1.0
 

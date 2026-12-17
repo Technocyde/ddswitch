@@ -47,14 +47,14 @@ Download the AppImage, enable executable permissions through your file manager a
 Alternatively, from a terminal, substituting the filename you downloaded:
 
 ```sh
-chmod +x ddswitch-v0.1.0-linux-x86_64.AppImage
-./ddswitch-v0.1.0-linux-x86_64.AppImage
+chmod +x ddswitch-v0.1.1-linux-x86_64.AppImage
+./ddswitch-v0.1.1-linux-x86_64.AppImage
 ```
 
 To optionally register DDSwitch in your application menu:
 
 ```sh
-./ddswitch-v0.1.0-linux-x86_64.AppImage --install-desktop
+./ddswitch-v0.1.1-linux-x86_64.AppImage --install-desktop
 ```
 
 If FUSE is unavailable, launch the AppImage with `--appimage-extract-and-run`.
@@ -108,7 +108,7 @@ For compressed textures requiring a Zstandard dictionary, configure the dictiona
 - Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB and both BC7 variants are written with DX10 headers. BC4 accepts BC4U, ATI1 and DX10 headers. BC5 accepts BC5U, ATI2, 3DC2 and DX10 headers.
 - Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores mapped red. BC5 DDS stores mapped red and green, without blue or alpha. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
 
-BC1 sRGB albedo and BC4 UNORM ambient occlusion replacements were verified in-game, along with ASTC 5×5 UNORM normal maps and the expanded ASTC and BC7 sRGB albedo formats.
+In-game replacement tests passed for representative ASTC, BC1, BC4, BC5 and BC7 textures.
 
 ### Linux
 
