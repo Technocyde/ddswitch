@@ -1,6 +1,17 @@
-# DDSwitch
+<p align="center">
+  <img src="ddswitch/assets/icon.svg" alt="DDSwitch logo" width="128">
+</p>
 
-**Drop. Convert. Done.**
+<h1 align="center">DDSwitch</h1>
+
+<p align="center">
+  <strong>Drop. Convert. Done.</strong>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-dds.png" alt="DDS conversion" width="48%">
+  <img src="docs/screenshot-bntx.png" alt="BNTX conversion" width="48%">
+</p>
 
 DDSwitch is a free, open-source texture conversion utility for Linux and Windows, designed to simplify texture conversion for game modding and development.
 
@@ -68,7 +79,7 @@ Keep the accompanying `_internal` directory alongside the executable. No install
 2. Configure any applicable conversion options.
 3. Drop your texture files onto the application window.
 
-DDSwitch automatically saves numbered copies when output filenames already exist, preventing accidental overwrites.
+When an output already exists, choose **Replace**, **Rename** or **Cancel**. Rename opens **Save As** and keeps the output extension. Cancellation or a failed conversion leaves existing files intact.
 
 ### Supported conversions
 
@@ -83,7 +94,7 @@ DDSwitch automatically saves numbered copies when output filenames already exist
 
 Select the original BNTX or BNTX.ZS texture before dropping the replacement PNG into DDSwitch.
 
-The replacement image must match the dimensions of the original texture.
+The replacement PNG must match the original dimensions. DDSwitch proposes the original texture filename in the PNG folder. If the original texture is there, you can replace it in place after confirming.
 
 For BC4 material textures with repeated red selectors, edit the grayscale values in an opaque PNG, or retain the matching channels in the extracted RGBA PNG. DDSwitch keeps the original selectors and rejects conflicting values when several outputs share one stored channel.
 
@@ -96,6 +107,8 @@ For compressed textures requiring a Zstandard dictionary, configure the dictiona
 - DDS and BNTX support single 2D textures in the formats listed above. BNTX requires the supported Orin block-linear layout with block height 1.
 - Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB is written with a DX10 header. BC4 accepts BC4U, ATI1 and DX10 headers.
 - Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores only the mapped red channel.
+
+BC1 sRGB albedo and BC4 UNORM ambient occlusion replacements were verified in-game, along with ASTC 5×5 UNORM normal map replacement.
 
 ### Linux
 

@@ -24,6 +24,7 @@ https://www.python.org/ftp/python/3.12.16/
 https://www.python.org/ftp/python/3.12.10/
 
 Pillow 13.0.0 and python-zstandard 0.26.0
+Pillow provides BC1 and BC4 compression and decompression (MIT-CMU).
 See their wheel notices and metadata. Pillow's wheel includes native
 libraries. The build inputs and component licenses are documented in the
 matching upstream release sources.

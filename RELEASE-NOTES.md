@@ -9,6 +9,7 @@ The initial public release of DDSwitch, a free and open-source texture conversio
 - PNG ↔ DDS conversion for ASTC 5×5 and BC1 in UNORM or sRGB, and BC4 UNORM.
 - BNTX and BNTX.ZS extraction and template-based replacement for supported 2D Orin textures, including grayscale BC4 materials.
 - Mipmap generation and RGBA channel mapping.
+- Replace, Rename or Cancel for existing outputs, including in-place BNTX replacement. Existing files are replaced only after successful conversion.
 - Zstandard dictionary support.
 - Portable, self-contained packages.
 
@@ -25,6 +26,8 @@ No mandatory installation or separate Python installation is required. SHA-256 c
 See the repository README for usage, installation instructions and supported texture formats.
 
 ## Compatibility
+
+BC1 sRGB albedo, BC4 UNORM ambient occlusion and ASTC 5×5 UNORM normal map replacements were verified in-game.
 
 - **Linux:** Successfully tested on KDE Plasma Wayland and XWayland. Measured glibc requirement: 2.34.
 - **Windows:** Successfully tested under Wine, including texture conversion. Native Windows compatibility remains unverified.

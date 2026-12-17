@@ -8,10 +8,10 @@ import zstandard
 from PIL import Image, ImageChops
 
 from .conversion import (
-    _encoder, _png_pixels, _remap_channels, _save_alongside,
+    _choose_output, _encoder, _png_pixels, _publish_output, _remap_channels,
     decode_level, encode_level, resize_channel, save_png,
 )
-from .dds import Format
+from .dds import Format, SUPPORTED_FORMATS
 
 
 BNTX_FORMATS = {
@@ -87,10 +87,14 @@ class Texture:
         size, alignment = _unpack(raw, "<II", brti + 0x50)
         self.selectors = tuple(raw[brti + 0x58:brti + 0x5c])
         dimension = _unpack(raw, "<I", brti + 0x5c)[0]
+        if fmt not in BNTX_FORMATS:
+            raise ValueError(
+                f"Unsupported BNTX compression format 0x{fmt:04X}. {SUPPORTED_FORMATS}"
+            )
         if (not self.width or not self.height or depth != 1 or arrays != 1
-                or dimension != 1 or fmt not in BNTX_FORMATS
+                or dimension != 1
                 or not self.mips or self.mips > max(self.width, self.height).bit_length()):
-            raise ValueError("Only 2D ASTC 5×5, BC1 and BC4 UNORM textures are supported.")
+            raise ValueError("Only single 2D BNTX textures with valid mip counts are supported.")
         if layout != 0x100c9 or raw[brti + 0x10:brti + 0x12] != b"\x09\x02":
             raise ValueError("Unsupported Orin texture layout or block height.")
         if not alignment or alignment & (alignment - 1) or any(s > 5 for s in self.selectors):
@@ -127,7 +131,11 @@ class Texture:
         size = self.format.block_bytes
         return b"".join(self.data[pos:pos + size] for pos in self._block_positions(level))
 
-    def extract(self):
+    def extract(self, *, confirm_overwrite=None):
+        destination = self.source.with_suffix(".png")
+        output = _choose_output(destination, confirm_overwrite)
+        if output is None:
+            return None
         with TemporaryDirectory(prefix="ddswitch-") as folder:
             temp = Path(folder)
             png = temp / "image.png"
@@ -136,7 +144,7 @@ class Texture:
             channels = ("0", "1", "R", "G", "B", "A")
             mapped = _remap_channels(image, tuple(channels[s] for s in self.selectors))
             save_png(mapped, png, self.format)
-            return _save_alongside(self.source, png)
+            return _publish_output(png, *output)
 
     def _replacement_channels(self, rgba):
         bands = rgba.split()
@@ -164,10 +172,17 @@ class Texture:
                 )
         return mapping
 
-    def replace(self, png):
+    def replace(self, png, *, confirm_overwrite=None):
+        destination = Path(png).with_name(self.source.name)
+        output = _choose_output(destination, confirm_overwrite)
+        if output is None:
+            return None
         with Image.open(png, formats=["PNG"]) as image:
             if image.size != (self.width, self.height):
-                raise ValueError("PNG dimensions must match the BNTX texture.")
+                raise ValueError(
+                    f"Dimension mismatch: expected {self.width} × {self.height} (BNTX), "
+                    f"got {image.width} × {image.height} (PNG)."
+                )
             rgba = _png_pixels(image).convert("RGBA")
         mapping = self._replacement_channels(rgba)
         with TemporaryDirectory(prefix="ddswitch-") as folder:
@@ -198,21 +213,4 @@ class Texture:
                 result.write_bytes(zstandard.ZstdCompressor(level=10, dict_data=self.dictionary).compress(data))
             else:
                 result.write_bytes(data)
-            # _save_alongside uses only the final suffix; preserve the full extension.
-            base = self.source.name[:-8] if self.compressed else self.source.stem
-            index = 1
-            while True:
-                name = f"{base} ({index})" + (".bntx.zs" if self.compressed else ".bntx")
-                target = Path(png).with_name(name)
-                try:
-                    output = target.open("xb")
-                except FileExistsError:
-                    index += 1
-                    continue
-                try:
-                    with output:
-                        output.write(result.read_bytes())
-                except BaseException:
-                    target.unlink(missing_ok=True)
-                    raise
-                return target
+            return _publish_output(result, *output)

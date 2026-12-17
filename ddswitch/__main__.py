@@ -21,6 +21,7 @@ from .resources import ICON_PATH, LICENSE_PATH
 
 class ConversionBatch(QThread):
     converted = Signal(int, str, str)
+    overwrite_requested = Signal(str, object)
 
     def __init__(self, paths, format, mipmaps, channel_mapping, parent, mode="dds", template=None, dictionary=None):
         super().__init__(parent)
@@ -32,22 +33,29 @@ class ConversionBatch(QThread):
         self.template = template
         self.dictionary = dictionary
 
+    def confirm_overwrite(self, destination):
+        answer = []
+        self.overwrite_requested.emit(str(destination), answer)
+        return answer[0]
+
     def run(self):
         for index, path in enumerate(self.paths, 1):
             try:
                 if self.mode == "bntx_extract":
                     from .bntx import Texture
-                    output = Texture(path, self.dictionary).extract()
+                    output = Texture(path, self.dictionary).extract(confirm_overwrite=self.confirm_overwrite)
                 elif self.mode == "bntx_replace":
                     from .bntx import Texture
-                    output = Texture(self.template, self.dictionary).replace(path)
+                    output = Texture(self.template, self.dictionary).replace(
+                        path, confirm_overwrite=self.confirm_overwrite)
                 else:
                     output = convert(path, format=self.format, mipmaps=self.mipmaps,
-                                     channel_mapping=self.channel_mapping)
+                                     channel_mapping=self.channel_mapping,
+                                     confirm_overwrite=self.confirm_overwrite)
             except (OSError, ValueError, RuntimeError) as error:
                 self.converted.emit(index, path.name, str(error) or type(error).__name__)
             else:
-                self.converted.emit(index, output.name, "")
+                self.converted.emit(index, output.name if output else "", "")
 
 
 class Window(QWidget):
@@ -188,9 +196,11 @@ class Window(QWidget):
         QMessageBox.information(
             self, "Instructions",
             "Choose a conversion mode and drop files onto the window. "
-            "DDSwitch saves outputs beside the dropped files.\n\n"
+            "DDSwitch saves outputs beside the dropped files. For existing outputs, choose Replace, Rename or Cancel. "
+            "Existing files are replaced only after successful conversion.\n\n"
+            "Supported formats are ASTC 5×5 UNORM/sRGB, BC1 UNORM/sRGB and BC4 UNORM.\n\n"
             "For PNG → DDS, choose a format and optionally enable mipmaps or channel mapping.\n\n"
-            "For PNG → BNTX, browse for the original texture, then drop a PNG with matching dimensions. "
+            "For PNG → BNTX, browse for the original texture, then drop a PNG with matching dimensions. You can replace the original file in place. "
             "If a BNTX.ZS file requires a dictionary, choose its directory under File → Settings.",
         )
 
@@ -206,6 +216,7 @@ class Window(QWidget):
         dialog.setInformativeText(
             'DDS handling adapted from <a href="https://github.com/matyalatte/Blender-DDS-Addon">Blender-DDS-Addon</a> (MIT).<br>'
             'ASTC compression by <a href="https://github.com/ARM-software/astc-encoder">ARM astc-encoder</a> (Apache 2.0).<br>'
+            'BC compression by <a href="https://python-pillow.org/">Pillow</a> (MIT-CMU).<br>'
             'Texture layout checked against <a href="https://github.com/KillzXGaming/Switch-Toolbox">Switch Toolbox</a> (GPL v3).'
         )
         dialog.setDetailedText(LICENSE_PATH.read_text(encoding="utf-8"))
@@ -302,6 +313,7 @@ class Window(QWidget):
 
     def start_batch(self, paths):
         self.errors.clear()
+        self.skipped = 0
         self.last_output = ""
         self.progress.setRange(0, len(paths))
         self.progress.setValue(0)
@@ -315,26 +327,60 @@ class Window(QWidget):
         self.batch = ConversionBatch(paths, self.format.currentData(),
                                      self.mipmaps.isChecked(), mapping, self,
                                      mode, self.template.text(), self.settings.value("dictionary_directory", "") or None)
+        self.batch.overwrite_requested.connect(self.confirm_overwrite, Qt.ConnectionType.BlockingQueuedConnection)
         self.batch.converted.connect(self.file_finished)
         self.batch.finished.connect(self.batch_finished)
         self.update_controls()
         self.batch.start()
 
+    def confirm_overwrite(self, destination, answer):
+        dialog = QMessageBox(QMessageBox.Icon.Question, "Filename conflict",
+                             f"This output already exists:\n{destination}\n\n"
+                             "Replace it after conversion succeeds, or choose another filename.",
+                             parent=self)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        replace = dialog.addButton("Replace", QMessageBox.ButtonRole.AcceptRole)
+        rename = dialog.addButton("Rename", QMessageBox.ButtonRole.ActionRole)
+        cancel = dialog.addButton(QMessageBox.StandardButton.Cancel)
+        dialog.setDefaultButton(cancel)
+        dialog.setEscapeButton(cancel)
+        dialog.exec()
+        clicked = dialog.clickedButton()
+        if clicked == replace:
+            answer.append(True)
+        elif clicked == rename:
+            extension = ".bntx.zs" if destination.lower().endswith(".bntx.zs") else Path(destination).suffix
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Save As", destination, f"{extension[1:].upper()} files (*{extension})",
+                options=QFileDialog.Option.DontConfirmOverwrite,
+            )
+            if path and not path.lower().endswith(extension.lower()):
+                if extension == ".bntx.zs" and Path(path).suffix.lower() in (".bntx", ".zs"):
+                    path = str(Path(path).with_suffix(""))
+                path += extension
+            answer.append(path or None)
+        else:
+            answer.append(None)
+
     def file_finished(self, index, name, error):
         self.progress.setValue(index)
         if error:
             self.errors.append(f"{name} — {error}")
-        else:
+        elif name:
             self.last_output = name
+        else:
+            self.skipped += 1
         self.status.setText(f"Processed {index} of {self.progress.maximum()}")
 
     def batch_finished(self):
         total = self.progress.maximum()
-        success = total - len(self.errors)
+        success = total - len(self.errors) - self.skipped
         if self.errors:
             last_error = self.errors[-1].splitlines()[0]
             self.status.setText(f"Converted {success} of {total}. {last_error}")
             self.status.setToolTip("\n".join(self.errors))
+        elif self.skipped:
+            self.status.setText(f"Converted {success} of {total}. Skipped {self.skipped}.")
         elif total == 1:
             self.status.setText(f"Saved {self.last_output}")
         else:

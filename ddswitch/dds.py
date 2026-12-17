@@ -7,6 +7,9 @@ import ctypes as c
 from enum import IntEnum
 
 
+SUPPORTED_FORMATS = "Supported formats: ASTC 5×5 UNORM/sRGB, BC1 UNORM/sRGB and BC4 UNORM."
+
+
 class Format(IntEnum):
     ASTC_5X5_UNORM = 142
     ASTC_5X5_UNORM_SRGB = 143
@@ -136,12 +139,14 @@ def read_header(file):
         try:
             format = Format(dx10.dxgi_format)
         except ValueError as error:
-            raise ValueError(f"Unsupported DDS DXGI format {dx10.dxgi_format}.") from error
+            raise ValueError(f"Unsupported DDS compression format (DXGI {dx10.dxgi_format}). {SUPPORTED_FORMATS}") from error
         mode = "RGB" if dx10.misc_flags2 & 7 == 3 else "RGBA"
     elif pixel_format.flags & 4 and pixel_format.fourCC in LEGACY_FORMATS:
         format, mode = LEGACY_FORMATS[pixel_format.fourCC], "RGBA"
     else:
-        raise ValueError("Unsupported DDS format.")
+        detected = (f" (FourCC {pixel_format.fourCC!r})" if pixel_format.flags & 4
+                    else " (no supported block compression)")
+        raise ValueError(f"Unsupported DDS compression format{detected}. {SUPPORTED_FORMATS}")
 
     if header.tool_name == b"DDSW":
         mode = CHANNEL_LAYOUTS.get(header.channel_layout, mode)
@@ -151,7 +156,7 @@ def read_header(file):
     width, height = header.width, header.height
     count = header.mipmap_num or 1
     if not (0 < width < 2**24 and 0 < height < 2**24):
-        raise ValueError("Invalid DDS dimensions for ASTC.")
+        raise ValueError("Invalid DDS dimensions.")
     if count > max(width, height).bit_length():
         raise ValueError("Invalid DDS mipmap count.")
     return width, height, count, format, mode

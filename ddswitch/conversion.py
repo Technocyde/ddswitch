@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from PIL import Image, ImageChops, PngImagePlugin
 
@@ -248,32 +248,59 @@ def _dds_to_png(source, target):
     save_png(image.convert(mode), target, format)
 
 
-def _save_alongside(source, result):
-    number = 0
-    while True:
-        name = source.stem if number == 0 else f"{source.stem} ({number})"
-        destination = source.with_name(name + result.suffix)
+def _choose_output(destination, confirm_overwrite):
+    """Return a destination and overwrite permission, or None on cancellation."""
+    while os.path.lexists(destination):
+        if destination.is_dir():
+            raise IsADirectoryError(f"Filename conflict: a directory is named {destination.name}.")
+        if confirm_overwrite is None:
+            raise FileExistsError(f"Filename conflict: {destination.name} already exists.")
+        choice = confirm_overwrite(destination)
+        if choice is True:
+            return destination, True
+        if not choice:
+            return None
+        destination = Path(choice)
+    return destination, False
+
+
+def _publish_output(result, destination, overwrite):
+    # Stage on the destination filesystem so replacing the output is atomic.
+    with NamedTemporaryFile(dir=destination.parent, prefix=".ddswitch-", delete=False) as staged:
+        temporary = Path(staged.name)
         try:
-            output = destination.open("xb")
-        except FileExistsError:
-            number += 1
-            continue
-        try:
-            with output, result.open("rb") as data:
-                shutil.copyfileobj(data, output)
-        except BaseException:
-            destination.unlink()
-            raise
-        return destination
+            with staged, result.open("rb") as data:
+                shutil.copyfileobj(data, staged)
+            if not overwrite:
+                # A file created during conversion must not be overwritten.
+                try:
+                    destination.touch(exist_ok=False)
+                except FileExistsError as error:
+                    raise FileExistsError(
+                        f"Filename conflict: {destination.name} appeared during conversion."
+                    ) from error
+            try:
+                temporary.replace(destination)
+            except OSError:
+                if not overwrite:
+                    destination.unlink(missing_ok=True)
+                raise
+        finally:
+            temporary.unlink(missing_ok=True)
+    return destination
 
 
 def convert(source, *, format=Format.ASTC_5X5_UNORM, mipmaps=False,
-            channel_mapping=IDENTITY_MAPPING):
-    """Convert a PNG or DDS and return the new path beside the source."""
+            channel_mapping=IDENTITY_MAPPING, confirm_overwrite=None):
+    """Convert to the chosen output path, returning None when cancelled."""
     source = Path(source)
     extension = source.suffix.lower()
     if extension not in (".png", ".dds"):
         raise ValueError("Expected a PNG or DDS file.")
+    destination = source.with_suffix(".dds" if extension == ".png" else ".png")
+    output = _choose_output(destination, confirm_overwrite)
+    if output is None:
+        return None
     with TemporaryDirectory(prefix="ddswitch-") as folder:
         if extension == ".png":
             channel_mapping = tuple(channel_mapping)
@@ -288,4 +315,4 @@ def convert(source, *, format=Format.ASTC_5X5_UNORM, mipmaps=False,
         else:
             result = Path(folder) / "converted.png"
             _dds_to_png(source, result)
-        return _save_alongside(source, result)
+        return _publish_output(result, *output)
