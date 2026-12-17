@@ -1,12 +1,13 @@
-"""PNG and ASTC DDS conversion independent of Qt."""
+"""PNG and DDS conversion independent of Qt."""
 
+from io import BytesIO
 import os
 from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, PngImagePlugin
 
 from .dds import Format, mip_sizes, read_header, write_header
 
@@ -114,21 +115,85 @@ def _remap_channels(pixels, channel_mapping):
     return Image.merge("RGBA", [channels[source] for source in channel_mapping])
 
 
-def _png_to_dds(source, target, encoder, format, mipmaps, channel_mapping):
-    level_png = target.with_name("level.png")
-    level_astc = target.with_name("level.astc")
-    profile = "s" if format == Format.ASTC_5X5_UNORM_SRGB else "l"
-    remap = channel_mapping != IDENTITY_MAPPING
+def _encode_astc_png(png, astc, width, height, size, format, encoder):
+    _run_encoder(encoder, "-cs" if format.srgb else "-cl",
+                 png, astc, "5x5", "-medium", "-silent")
+    data = astc.read_bytes()
+    if len(data) != 16 + size or data[:16] != _astc_header(width, height):
+        raise RuntimeError("Unexpected ASTC encoder output.")
+    return data[16:]
 
+
+def encode_level(pixels, format, temp, encoder):
+    width, height = pixels.size
+    if format.is_astc:
+        png = temp / "level.png"
+        rgba = pixels.convert("RGBA")
+        rgba.info.clear()
+        rgba.save(png)
+        size = next(mip_sizes(width, height, 1, format))[2]
+        return _encode_astc_png(png, temp / "level.astc", width, height, size, format, encoder)
+
+    with BytesIO() as encoded:
+        if format == Format.BC4_UNORM:
+            red = pixels if pixels.mode == "L" else pixels.getchannel("R")
+            # Pillow's BC5 encoder emits two BC4 UNORM blocks, red first.
+            red.convert("RGB").save(encoded, format="DDS", pixel_format="BC5")
+            blocks = encoded.getvalue()[148:]
+            return b"".join(blocks[i:i + 8] for i in range(0, len(blocks), 16))
+        rgba = pixels.convert("RGBA")
+        rgba.putalpha(rgba.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
+        rgba.save(encoded, format="DDS", pixel_format="DXT1")
+        return encoded.getvalue()[128:]
+
+
+def decode_level(blocks, width, height, format, temp, encoder):
+    if format.is_astc:
+        astc, png = temp / "level.astc", temp / "decoded.png"
+        astc.write_bytes(_astc_header(width, height) + blocks)
+        _run_encoder(encoder, "-ds" if format.srgb else "-dl", astc, png, "-silent")
+        with Image.open(png) as image:
+            return image.copy()
+    with BytesIO() as dds:
+        # Both BC1 colour spaces share the same blocks. Label the final PNG
+        # separately so decoding never converts the stored samples.
+        stored = Format.BC4_UNORM if format == Format.BC4_UNORM else Format.BC1_UNORM
+        write_header(dds, width, height, 1, stored, "RGBA")
+        dds.write(blocks)
+        dds.seek(0)
+        with Image.open(dds, formats=["DDS"]) as image:
+            return image.copy()
+
+
+def save_png(pixels, target, format):
+    info = PngImagePlugin.PngInfo()
+    if format.srgb:
+        info.add(b"sRGB", b"\0")
+    pixels.save(target, pnginfo=info)
+
+
+def resize_channel(channel, size, linearize=False):
+    if not linearize:
+        return channel.resize(size, Image.Resampling.BOX)
+    samples = (value / 255 for value in range(256))
+    lut = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in samples]
+    linear = channel.point(lut, "F").resize(size, Image.Resampling.BOX)
+    values = bytes(round(255 * (12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055))
+                   for v in linear.get_flattened_data())
+    return Image.frombytes("L", size, values)
+
+
+def _png_to_dds(source, target, format, mipmaps, channel_mapping):
+    encoder = _encoder() if format.is_astc else None
+    remap = channel_mapping != IDENTITY_MAPPING
     with source.open("rb") as file:
         png_header = file.read(25)
         file.seek(0)
         with Image.open(file, formats=["PNG"]) as image:
             width, height = image.size
-            # The encoder's PNG loader matches a 16-bit transparency key
-            # before reducing its samples to 8 bits.
             keyed_16_bit = png_header[24:25] == b"\x10" and "transparency" in image.info
-            if keyed_16_bit and not remap:
+            if keyed_16_bit and not remap and format.is_astc:
+                # Let the ASTC CLI match the full 16-bit transparency key.
                 mode = "LA" if image.mode in ("I", "I;16") else "RGBA"
                 pixels = None
             else:
@@ -137,56 +202,50 @@ def _png_to_dds(source, target, encoder, format, mipmaps, channel_mapping):
                 if remap:
                     pixels = _remap_channels(pixels, channel_mapping)
                 mode = pixels.mode
+    if format == Format.BC4_UNORM:
+        pixels = pixels.convert("RGBA").getchannel("R")
+        mode = "L"
     if max(width, height) >= 2**24:
-        raise ValueError("PNG dimensions exceed the ASTC limit.")
+        raise ValueError("PNG dimensions exceed the supported limit.")
+
     count = max(width, height).bit_length() if mipmaps else 1
     with target.open("wb") as output:
         write_header(output, width, height, count, format, mode)
-        for w, h, size in mip_sizes(width, height, count):
+        for w, h, size in mip_sizes(width, height, count, format):
             if pixels is None:
-                shutil.copyfile(source, level_png)
+                png, astc = target.with_name("level.png"), target.with_name("level.astc")
+                shutil.copyfile(source, png)
+                blocks = _encode_astc_png(png, astc, w, h, size, format, encoder)
+                if count > 1:
+                    pixels = decode_level(blocks, w, h, format, target.parent, encoder).convert(mode)
             else:
                 if pixels.size != (w, h):
-                    if remap:
-                        # Filter mapped channels independently for packed textures.
+                    if format == Format.BC1_SRGB or (remap and format != Format.BC4_UNORM):
+                        rgba = pixels.convert("RGBA")
                         pixels = Image.merge("RGBA", [
-                            band.resize((w, h), Image.Resampling.BOX)
-                            for band in pixels.split()
+                            resize_channel(band, (w, h), format == Format.BC1_SRGB and channel != "A")
+                            for channel, band in zip("RGBA", rgba.split())
                         ])
                     else:
                         pixels = pixels.resize((w, h), Image.Resampling.BOX)
-                rgba = pixels.convert("RGBA")
-                rgba.info.clear()
-                rgba.save(level_png)
-            _run_encoder(encoder, f"-c{profile}", level_png, level_astc,
-                         "5x5", "-medium", "-silent")
-            data = level_astc.read_bytes()
-            if len(data) != 16 + size or data[:16] != _astc_header(w, h):
-                raise RuntimeError("astcenc returned an unexpected texture.")
-            output.write(data[16:])
-            if pixels is None and count > 1:
-                _run_encoder(encoder, f"-d{profile}", level_astc, level_png, "-silent")
-                with Image.open(level_png, formats=["PNG"]) as image:
-                    pixels = image.convert(mode)
+                blocks = encode_level(pixels, format, target.parent, encoder)
+            if len(blocks) != size:
+                raise RuntimeError("Unexpected compressed texture size.")
+            output.write(blocks)
 
 
-def _dds_to_png(source, target, encoder):
-    astc = target.with_name("level.astc")
-    decoded = target.with_name("level.png")
+def _dds_to_png(source, target):
     with source.open("rb") as file:
         width, height, count, format, mode = read_header(file)
         if Image.MAX_IMAGE_PIXELS and width * height > 2 * Image.MAX_IMAGE_PIXELS:
             raise ValueError("DDS dimensions exceed the PNG image size limit.")
-        sizes = list(mip_sizes(width, height, count))
+        sizes = list(mip_sizes(width, height, count, format))
         if os.fstat(file.fileno()).st_size - file.tell() < sum(level[2] for level in sizes):
             raise ValueError("Truncated DDS texture data.")
-        with astc.open("wb") as output:
-            output.write(_astc_header(width, height))
-            output.write(file.read(sizes[0][2]))
-    profile = "-ds" if format == Format.ASTC_5X5_UNORM_SRGB else "-dl"
-    _run_encoder(encoder, profile, astc, decoded, "-silent")
-    with Image.open(decoded, formats=["PNG"]) as image:
-        image.convert(mode).save(target)
+        blocks = file.read(sizes[0][2])
+    image = decode_level(blocks, width, height, format, target.parent,
+                         _encoder() if format.is_astc else None)
+    save_png(image.convert(mode), target, format)
 
 
 def _save_alongside(source, result):
@@ -215,7 +274,6 @@ def convert(source, *, format=Format.ASTC_5X5_UNORM, mipmaps=False,
     extension = source.suffix.lower()
     if extension not in (".png", ".dds"):
         raise ValueError("Expected a PNG or DDS file.")
-    encoder = _encoder()
     with TemporaryDirectory(prefix="ddswitch-") as folder:
         if extension == ".png":
             channel_mapping = tuple(channel_mapping)
@@ -224,10 +282,10 @@ def convert(source, *, format=Format.ASTC_5X5_UNORM, mipmaps=False,
                 raise ValueError("Expected four channel sources from R, G, B, A, 0, or 1.")
             result = Path(folder) / "converted.dds"
             try:
-                _png_to_dds(source, result, encoder, Format(format), mipmaps, channel_mapping)
+                _png_to_dds(source, result, Format(format), mipmaps, channel_mapping)
             except Image.DecompressionBombError as error:
                 raise ValueError("PNG dimensions exceed the image size limit.") from error
         else:
             result = Path(folder) / "converted.png"
-            _dds_to_png(source, result, encoder)
+            _dds_to_png(source, result)
         return _save_alongside(source, result)

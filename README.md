@@ -1,60 +1,125 @@
 # DDSwitch
 
-DDSwitch is a drag-and-drop texture converter for PNG, ASTC DDS and supported
-Nintendo Switch BNTX textures.
+**Drop. Convert. Done.**
 
-| Conversion | Support |
+DDSwitch is a free, open-source texture conversion utility for Linux and Windows, designed to simplify texture conversion for game modding and development.
+
+Its lightweight, drag-and-drop interface eliminates the need for command-line texture converters or dedicated image editing plugins.
+
+## Features
+
+- PNG to DDS and DDS to PNG conversion.
+- ASTC 5×5 UNORM and sRGB, BC1 UNORM and sRGB, and BC4 UNORM compression.
+- Optional mipmap generation.
+- Custom RGBA channel mapping.
+- Nintendo Switch BNTX texture extraction and replacement.
+- Zstandard compression and dictionary support.
+- Native Linux desktop integration.
+- Portable distributions with no mandatory installation.
+
+## Downloads
+
+Download the latest version from the GitHub Releases page.
+
+| Platform | Package |
 | --- | --- |
-| PNG ↔ DDS | 2D ASTC 5×5 UNORM and sRGB. PNG to DDS supports optional mipmaps and RGBA channel mapping. |
-| BNTX / BNTX.ZS → PNG | Extracts the base mip and applies the original channel selectors. |
-| PNG → BNTX / BNTX.ZS | Uses an original texture with matching dimensions to preserve mipmaps, channel selectors and container layout. |
+| Linux x86-64 | AppImage (recommended) |
+| Linux x86-64 | Portable TAR.GZ |
+| Windows x86-64 | Portable ZIP |
 
-Choose a conversion mode and drop the input files onto the window. For BNTX
-replacement, select the original texture first. If a compressed texture
-requires a Zstandard dictionary, select the directory under **File → Settings**.
-DDSwitch locates the dictionary by ID. It saves numbered copies when output
-names already exist.
+All packages include the required runtime dependencies and ASTC encoder. A separate Python installation is not required.
 
-BNTX support is limited to single 2D ASTC 5×5 Orin textures with block height 1.
-Replacement requires distinct nonconstant channel selectors. ASTC compression
-is lossy and uses 8-bit samples.
+### Linux — AppImage
 
-## Linux downloads
+Download the AppImage, enable executable permissions through your file manager and double-click to launch.
 
-Extract `ddswitch-v0.1.0-linux-x86_64.tar.gz` and run `./ddswitch/ddswitch`.
-Keep the extracted files together. The Linux x86-64 bundle has a measured minimum glibc
-requirement of 2.34, based on its ELF symbol versions. Startup was verified on
-KDE Plasma Wayland and XWayland on the test system. Other distributions were
-untested. System graphics libraries are required. X11 and XWayland also
-require the XCB cursor library, named `libxcb-cursor0` on Debian and Ubuntu.
-
-Run `./ddswitch/install-user.sh` to register or update the application menu
-entry and SVG icon. Native Wayland desktops use the registered entry to
-associate the window with its icon. The installer requires no administrator
-privileges. Keep the bundle at the registered location.
-
-For the AppImage, mark it executable and run it. Use
-`--appimage-extract-and-run` if FUSE is unavailable.
+Alternatively, from a terminal:
 
 ```sh
 chmod +x ddswitch-v0.1.0-linux-x86_64.AppImage
 ./ddswitch-v0.1.0-linux-x86_64.AppImage
 ```
 
-To register the AppImage in your application menu, run it with
-`--install-desktop`. Both Linux downloads use the same application bundle
-and glibc baseline.
+To optionally register DDSwitch in your application menu:
 
-## Windows download
+```sh
+./ddswitch-v0.1.0-linux-x86_64.AppImage --install-desktop
+```
 
-Extract `ddswitch-v0.1.0-windows-x86_64.zip` and open
-`DDSwitch\DDSwitch.exe`. Keep the `_internal` directory alongside the
-executable. The portable ZIP includes Python, Qt and the encoder.
+If FUSE is unavailable, launch the AppImage with `--appimage-extract-and-run`.
 
-## Run from source
+### Linux — Portable archive
 
-Use Python 3.10 or newer. From the repository root, create an environment,
-install the requirements and run DDSwitch.
+Extract the TAR.GZ archive and launch the `ddswitch` executable inside the extracted folder.
+
+An optional `install-user.sh` script is included for application menu integration without administrator privileges.
+
+Keep the extracted files together.
+
+### Windows — Portable ZIP
+
+Extract the ZIP archive and launch `DDSwitch.exe` inside the extracted DDSwitch folder.
+
+Keep the accompanying `_internal` directory alongside the executable. No installer or administrator privileges are required for normal use.
+
+## Usage
+
+1. Select a conversion mode.
+2. Configure any applicable conversion options.
+3. Drop your texture files onto the application window.
+
+DDSwitch automatically saves numbered copies when output filenames already exist, preventing accidental overwrites.
+
+### Supported conversions
+
+| Conversion | Details |
+| --- | --- |
+| PNG → DDS | ASTC 5×5 or BC1 in UNORM or sRGB, and BC4 UNORM. Optional mipmaps and channel mapping. |
+| DDS → PNG | Extracts the base mip of supported DDS textures. BC4 exports as an 8-bit grayscale PNG. |
+| BNTX / BNTX.ZS → PNG | Extracts the base mip and applies the original channel selectors. |
+| PNG → BNTX / BNTX.ZS | Replaces texture data while preserving the original mip chain, channel selectors and container layout. |
+
+### BNTX texture replacement
+
+Select the original BNTX or BNTX.ZS texture before dropping the replacement PNG into DDSwitch.
+
+The replacement image must match the dimensions of the original texture.
+
+For BC4 material textures with repeated red selectors, edit the grayscale values in an opaque PNG, or retain the matching channels in the extracted RGBA PNG. DDSwitch keeps the original selectors and rejects conflicting values when several outputs share one stored channel.
+
+For compressed textures requiring a Zstandard dictionary, configure the dictionary directory under **File → Settings**. DDSwitch automatically locates the required dictionary by ID.
+
+## Compatibility and limitations
+
+### Texture formats
+
+- DDS and BNTX support single 2D textures in the formats listed above. BNTX requires the supported Orin block-linear layout with block height 1.
+- Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB is written with a DX10 header. BC4 accepts BC4U, ATI1 and DX10 headers.
+- Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores only the mapped red channel.
+
+### Linux
+
+The Linux packages have a measured minimum glibc symbol requirement of 2.34.
+
+DDSwitch has been successfully tested on KDE Plasma Wayland and XWayland, including normal AppImage launching and texture conversion. Other Linux distributions remain untested.
+
+System graphics libraries are required. X11 and XWayland also require the XCB cursor library (`libxcb-cursor0` on Debian and Ubuntu).
+
+### Windows
+
+The unsigned Windows x86-64 package has been successfully tested under Wine, including DDS and BNTX conversion. Native Windows compatibility has not yet been verified.
+
+## Building from source
+
+### Requirements
+
+- Python 3.10 or newer
+- PySide6 Essentials
+- Pillow
+- Zstandard
+- Arm ASTC Encoder
+
+Clone the repository and run the following commands from its root:
 
 ```sh
 python3 -m venv .venv
@@ -62,11 +127,11 @@ python3 -m venv .venv
 .venv/bin/python -m ddswitch
 ```
 
-On Windows, use `py -3 -m venv .venv` and replace `.venv/bin/python` with
-`.\.venv\Scripts\python.exe`.
+On Windows, create the environment using `py -3 -m venv .venv` and replace `.venv/bin/python` with `.\.venv\Scripts\python.exe`.
 
-Put a compatible CLI from the [Arm astc-encoder releases](https://github.com/ARM-software/astc-encoder/releases)
-on your PATH, or build it from source with Git, CMake and a C++14 compiler.
+### ASTC encoder
+
+Place a compatible executable from the [Arm ASTC Encoder releases](https://github.com/ARM-software/astc-encoder/releases) on your PATH, or build it from source using Git, CMake and a C++14 compiler:
 
 ```sh
 git clone --depth 1 --branch 5.7.1 https://github.com/ARM-software/astc-encoder.git build/astc-encoder
@@ -74,13 +139,21 @@ cmake -S build/astc-encoder -B build/astcenc -DCMAKE_BUILD_TYPE=Release -DASTCEN
 cmake --build build/astcenc --config Release
 ```
 
-On Linux, `./packaging/install-user.sh --source` registers a source launcher.
+DDSwitch automatically discovers compatible encoder executables in the expected build directory.
 
-## Build the Linux release
+On Linux, an optional source launcher can be registered using:
 
-Use Podman on Linux x86-64. The build creates a shared CPython 3.12 runtime,
-installs pinned wheels in an isolated environment, and compiles the encoder
-inside the glibc 2.34 build image.
+```sh
+./packaging/install-user.sh --source
+```
+
+## Release packaging
+
+### Linux
+
+The Linux release is built using Podman, an isolated CPython 3.12 environment, pinned dependencies and a glibc 2.34 build image.
+
+From the repository root:
 
 ```sh
 podman run --rm --userns=keep-id -v "$PWD:/project" -w /project \
@@ -88,41 +161,47 @@ podman run --rm --userns=keep-id -v "$PWD:/project" -w /project \
   packaging/build-manylinux.sh
 ```
 
-The executable directory and release archive appear in `dist/`. The bundle
-contains its component versions, third-party notices and corresponding source
-information under `_internal/licenses/`. See [corresponding source](licenses/corresponding-source.md)
-for exact downloads and library replacement instructions.
+The executable bundle and portable release archive are generated in `dist/`.
 
-To package that bundle as an AppImage, download the x86-64
-[appimagetool](https://github.com/AppImage/appimagetool/releases/tag/continuous)
-and [Type 2 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous).
-Name the files as shown below. The builder checks the runtime hash to match
-the source and notices provided with the AppImage.
+### AppImage
+
+Download the x86-64 [appimagetool](https://github.com/AppImage/appimagetool/releases/tag/continuous) and [Type 2 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous).
+
+The packaging script verifies the runtime checksum against the version documented in the accompanying source and license notices.
 
 ```sh
 chmod +x appimagetool-x86_64.AppImage
 ./packaging/build-appimage.sh ./appimagetool-x86_64.AppImage ./runtime-x86_64
 ```
 
-## Build the Windows release
+### Windows
 
-Run this command from the repository root with Windows x86-64 Python 3.12.10.
-The build creates an isolated environment, installs pinned wheels and verifies
-the Windows encoder download. The portable ZIP and checksum appear in `dist/`.
+Run the following command from the repository root using Windows x86-64 Python 3.12.10:
 
 ```powershell
 py -3.12 packaging/build-windows.py
 ```
 
-The **Build Windows package** workflow can also be run manually in GitHub
-Actions. It uploads the ZIP and checksum as build artifacts.
+The build creates an isolated environment, installs pinned dependencies and verifies the Windows encoder download.
 
-## Credits
+The portable ZIP and SHA-256 checksum are generated in `dist/`.
 
-DDSwitch is distributed under the [MIT License](LICENSE). DDS header handling
-is adapted from [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon).
-ASTC compression uses [Arm astc-encoder](https://github.com/ARM-software/astc-encoder).
-Switch texture layouts were checked against
-[Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox).
-See the [runtime notices](licenses/runtime-notices.txt) for third-party license
-and source information.
+The **Build Windows package** workflow can also be triggered manually through GitHub Actions.
+
+## Feedback and contributions
+
+Bug reports, feature requests and contributions are welcome through GitHub Issues and Pull Requests.
+
+When reporting a conversion issue, please include your operating system, conversion mode, texture format and any relevant error messages.
+
+## License and credits
+
+DDSwitch is distributed under the [MIT License](LICENSE).
+
+- [Arm ASTC Encoder](https://github.com/ARM-software/astc-encoder) — ASTC compression and decompression.
+- [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon) — adapted DDS header handling.
+- [Pillow](https://python-pillow.org/) — image processing and BC compression and decompression.
+- [Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox) — Switch texture layout reference.
+- [Qt for Python](https://wiki.qt.io/Qt_for_Python) — application framework.
+
+See the [third-party runtime notices](licenses/runtime-notices.txt) and [corresponding source information](licenses/corresponding-source.md) for dependency licenses, source downloads and LGPL library replacement instructions.

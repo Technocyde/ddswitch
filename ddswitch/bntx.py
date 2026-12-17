@@ -1,13 +1,26 @@
-"""Read and replace supported Orin ASTC textures in BNTX containers."""
+"""Read and replace supported Orin textures in BNTX containers."""
 
 import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import zstandard
-from PIL import Image
+from PIL import Image, ImageChops
 
-from .conversion import _astc_header, _encoder, _remap_channels, _run_encoder, _save_alongside
+from .conversion import (
+    _encoder, _png_pixels, _remap_channels, _save_alongside,
+    decode_level, encode_level, resize_channel, save_png,
+)
+from .dds import Format
+
+
+BNTX_FORMATS = {
+    0x2f01: Format.ASTC_5X5_UNORM,
+    0x2f06: Format.ASTC_5X5_UNORM_SRGB,
+    0x1a01: Format.BC1_UNORM,
+    0x1a06: Format.BC1_SRGB,
+    0x1d01: Format.BC4_UNORM,
+}
 
 
 def _unpack(data, fmt, offset):
@@ -75,22 +88,24 @@ class Texture:
         self.selectors = tuple(raw[brti + 0x58:brti + 0x5c])
         dimension = _unpack(raw, "<I", brti + 0x5c)[0]
         if (not self.width or not self.height or depth != 1 or arrays != 1
-                or dimension != 1 or fmt not in (0x2f01, 0x2f06)
+                or dimension != 1 or fmt not in BNTX_FORMATS
                 or not self.mips or self.mips > max(self.width, self.height).bit_length()):
-            raise ValueError("Only 2D ASTC 5×5 UNORM textures are supported.")
+            raise ValueError("Only 2D ASTC 5×5, BC1 and BC4 UNORM textures are supported.")
         if layout != 0x100c9 or raw[brti + 0x10:brti + 0x12] != b"\x09\x02":
             raise ValueError("Unsupported Orin texture layout or block height.")
         if not alignment or alignment & (alignment - 1) or any(s > 5 for s in self.selectors):
             raise ValueError("Unsupported BNTX alignment or channel selectors.")
-        self.srgb = fmt == 0x2f06
+        self.format = BNTX_FORMATS[fmt]
+        if self.format == Format.BC4_UNORM and any(s > 2 for s in self.selectors):
+            raise ValueError("BC4 BNTX selectors must reference red or a constant.")
         mip_table = _unpack(raw, "<Q", brti + 0x70)[0]
         self.offsets = _unpack(raw, f"<{self.mips}Q", mip_table)
         self.sizes = []
         for level, offset in enumerate(self.offsets):
             width = max(1, self.width >> level)
             height = max(1, self.height >> level)
-            bw, bh = (width + 4) // 5, (height + 4) // 5
-            size_mip = _align(bw * 16, 64) * _align(bh, 8)
+            bw, bh = self.format.blocks(width, height)
+            size_mip = _align(bw * self.format.block_bytes, 64) * _align(bh, 8)
             self.sizes.append(size_mip)
             if offset % alignment or offset + size_mip > len(raw):
                 raise ValueError("Invalid BNTX mip offset or size.")
@@ -99,71 +114,85 @@ class Texture:
         if self.offsets[-1] + self.sizes[-1] - self.offsets[0] != size:
             raise ValueError("Unsupported BNTX texture payload size.")
 
-    def blocks(self, level):
+    def _block_positions(self, level):
         width, height = max(1, self.width >> level), max(1, self.height >> level)
-        bw, bh = (width + 4) // 5, (height + 4) // 5
-        pitch = _align(bw * 16, 64)
-        payload = bytearray(bw * bh * 16)
+        bw, bh = self.format.blocks(width, height)
+        block_bytes = self.format.block_bytes
+        pitch = _align(bw * block_bytes, 64)
         for y in range(bh):
             for x in range(bw):
-                src = self.offsets[level] + _address(x * 16, y, pitch)
-                dst = (y * bw + x) * 16
-                payload[dst:dst + 16] = self.data[src:src + 16]
-        return bytes(payload)
+                yield self.offsets[level] + _address(x * block_bytes, y, pitch)
+
+    def blocks(self, level):
+        size = self.format.block_bytes
+        return b"".join(self.data[pos:pos + size] for pos in self._block_positions(level))
 
     def extract(self):
         with TemporaryDirectory(prefix="ddswitch-") as folder:
             temp = Path(folder)
-            astc, png = temp / "image.astc", temp / "image.png"
-            astc.write_bytes(_astc_header(self.width, self.height) + self.blocks(0))
-            _run_encoder(_encoder(), "-ds" if self.srgb else "-dl", astc, png, "-silent")
-            with Image.open(png) as image:
-                channels = ("0", "1", "R", "G", "B", "A")
-                mapped = _remap_channels(image, tuple(channels[s] for s in self.selectors))
-            mapped.save(png)
+            png = temp / "image.png"
+            encoder = _encoder() if self.format.is_astc else None
+            image = decode_level(self.blocks(0), self.width, self.height, self.format, temp, encoder)
+            channels = ("0", "1", "R", "G", "B", "A")
+            mapped = _remap_channels(image, tuple(channels[s] for s in self.selectors))
+            save_png(mapped, png, self.format)
             return _save_alongside(self.source, png)
+
+    def _replacement_channels(self, rgba):
+        bands = rgba.split()
+        # Opaque grayscale PNGs have no separate alpha information to pack
+        # into BC4 when alpha and a colour output both point to stored red.
+        grayscale_bc4 = (self.format == Format.BC4_UNORM
+                         and bands[3].getextrema() == (255, 255)
+                         and not ImageChops.difference(bands[0], bands[1]).getbbox()
+                         and not ImageChops.difference(bands[0], bands[2]).getbbox())
+        mapping = {}
+        for index, selector in enumerate(self.selectors):
+            if selector < 2:
+                continue
+            channel = bands[index]
+            if selector not in mapping:
+                mapping[selector] = (index, channel)
+                continue
+            previous, existing = mapping[selector]
+            if index == 3 and grayscale_bc4:
+                continue
+            if ImageChops.difference(existing, channel).getbbox():
+                raise ValueError(
+                    f"PNG channels {'RGBA'[previous]} and {'RGBA'[index]} disagree, "
+                    "but the BNTX stores them in the same channel."
+                )
+        return mapping
 
     def replace(self, png):
         with Image.open(png, formats=["PNG"]) as image:
             if image.size != (self.width, self.height):
                 raise ValueError("PNG dimensions must match the BNTX texture.")
-            rgba = image.convert("RGBA")
-        selected = [selector for selector in self.selectors if selector >= 2]
-        if len(selected) != len(set(selected)):
-            raise ValueError("Repeated BNTX channel selectors are unsupported for replacement.")
-        # Preserve unmapped physical channels while assigning each referenced
-        # physical channel from the first matching output channel.
-        source_channels = rgba.split()
-        mapping = {selector: source_channels[index]
-                   for index, selector in reversed(list(enumerate(self.selectors)))
-                   if selector >= 2}
+            rgba = _png_pixels(image).convert("RGBA")
+        mapping = self._replacement_channels(rgba)
         with TemporaryDirectory(prefix="ddswitch-") as folder:
             temp = Path(folder)
-            astc, level_png = temp / "level.astc", temp / "level.png"
-            encoder = _encoder()
+            encoder = _encoder() if self.format.is_astc else None
             data = bytearray(self.data)
-            for level, offset in enumerate(self.offsets):
+            block_bytes = self.format.block_bytes
+            for level in range(self.mips):
                 width, height = max(1, self.width >> level), max(1, self.height >> level)
-                bw, bh = (width + 4) // 5, (height + 4) // 5
-                original_astc = _astc_header(width, height) + self.blocks(level)
-                astc.write_bytes(original_astc)
-                _run_encoder(encoder, "-ds" if self.srgb else "-dl", astc, level_png, "-silent")
-                with Image.open(level_png) as original:
+                if self.format == Format.BC4_UNORM and 2 in mapping:
+                    pixels = resize_channel(mapping[2][1], (width, height))
+                else:
+                    original = decode_level(self.blocks(level), width, height, self.format, temp, encoder)
                     bands = list(original.convert("RGBA").split())
-                for selector, channel in mapping.items():
-                    bands[selector - 2] = channel.resize((width, height), Image.Resampling.BOX)
-                Image.merge("RGBA", bands).save(level_png)
-                _run_encoder(encoder, "-cs" if self.srgb else "-cl",
-                             level_png, astc, "5x5", "-medium", "-silent")
-                blocks = astc.read_bytes()
-                if blocks[:16] != _astc_header(width, height) or len(blocks) != 16 + bw * bh * 16:
-                    raise RuntimeError("Unexpected ASTC encoder output.")
-                pitch = _align(bw * 16, 64)
-                for y in range(bh):
-                    for x in range(bw):
-                        src = 16 + (y * bw + x) * 16
-                        dst = offset + _address(x * 16, y, pitch)
-                        data[dst:dst + 16] = blocks[src:src + 16]
+                    for selector, (_, channel) in mapping.items():
+                        linearize = self.format == Format.BC1_SRGB and selector != 5
+                        bands[selector - 2] = resize_channel(channel, (width, height), linearize)
+                    pixels = Image.merge("RGBA", bands)
+                blocks = encode_level(pixels, self.format, temp, encoder)
+                bw, bh = self.format.blocks(width, height)
+                if len(blocks) != bw * bh * block_bytes:
+                    raise RuntimeError("Unexpected compressed texture size.")
+                for index, dst in enumerate(self._block_positions(level)):
+                    src = index * block_bytes
+                    data[dst:dst + block_bytes] = blocks[src:src + block_bytes]
             result = temp / ("converted.bntx.zs" if self.compressed else "converted.bntx")
             if self.compressed:
                 result.write_bytes(zstandard.ZstdCompressor(level=10, dict_data=self.dictionary).compress(data))
