@@ -24,7 +24,8 @@ https://www.python.org/ftp/python/3.12.16/
 https://www.python.org/ftp/python/3.12.10/
 
 Pillow 13.0.0 and python-zstandard 0.26.0
-Pillow provides BC1, BC4 and BC5 compression and decompression (MIT-CMU).
+Pillow provides BC1–BC5 compression and BC decompression (MIT-CMU).
+DDSwitch packs BC2 alpha values separately.
 See their wheel notices and metadata. Pillow's wheel includes native
 libraries. The build inputs and component licenses are documented in the
 matching upstream release sources.
@@ -41,6 +42,9 @@ PyInstaller 6.17.0
 The bootloader is distributed under GPL version 2 or later with the
 PyInstaller exception. See the included PyInstaller license.
 https://github.com/pyinstaller/pyinstaller/tree/v6.17.0
+
+DDS header structures are adapted from Blender-DDS-Addon (MIT).
+See Blender-DDS-Addon.txt for the original copyright and license.
 
 Switch Toolbox is a format reference. Its source code and binaries are
 not included in DDSwitch. Switch-Toolbox.txt records its upstream license.

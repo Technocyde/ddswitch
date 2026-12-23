@@ -11,12 +11,14 @@ from .conversion import (
     _choose_output, _encoder, _png_pixels, _publish_output, _remap_channels,
     decode_level, encode_level, resize_channel, save_png,
 )
-from .dds import ASTC_BLOCK_SIZES, Format, SUPPORTED_FORMATS
+from .dds import ASTC_BLOCK_SIZES, Format
 
 
 BNTX_FORMATS = {
     0x1a01: Format.BC1_UNORM,
     0x1a06: Format.BC1_SRGB,
+    0x1c01: Format.BC3_UNORM,
+    0x1c06: Format.BC3_SRGB,
     0x1d01: Format.BC4_UNORM,
     0x1e01: Format.BC5_UNORM,
     0x2001: Format.BC7_UNORM,
@@ -98,7 +100,8 @@ class Texture:
         dimension = _unpack(raw, "<I", brti + 0x5c)[0]
         if fmt not in BNTX_FORMATS:
             raise ValueError(
-                f"Unsupported BNTX compression format 0x{fmt:04X}. {SUPPORTED_FORMATS}"
+                f"Unsupported BNTX compression format 0x{fmt:04X}. "
+                "Supported formats: ASTC 2D, BC1/BC3/BC7 UNORM and sRGB, plus BC4/BC5 UNORM."
             )
         if (not self.width or not self.height or depth != 1 or arrays != 1
                 or dimension != 1

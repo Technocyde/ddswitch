@@ -20,7 +20,7 @@ Its lightweight, drag-and-drop interface eliminates the need for command-line te
 ## Features
 
 - PNG to DDS and DDS to PNG conversion.
-- All 14 standard 2D ASTC block sizes, BC1 and BC7 in UNORM and sRGB, plus BC4 and BC5 UNORM.
+- All 14 standard 2D ASTC block sizes, BC1/BC2/BC3/BC7 in UNORM and sRGB, BC4/BC5 UNORM, and legacy uncompressed RGB and RGBA DDS.
 - Optional mipmap generation.
 - Custom RGBA channel mapping.
 - Nintendo Switch BNTX texture extraction and replacement.
@@ -85,9 +85,9 @@ When an output already exists, choose **Replace**, **Rename** or **Cancel**. Ren
 
 | Conversion | Details |
 | --- | --- |
-| PNG → DDS | ASTC 2D, BC1 and BC7 in UNORM or sRGB, plus BC4 and BC5 UNORM. Optional mipmaps and channel mapping. |
+| PNG → DDS | ASTC 2D, BC1–BC3 and BC7 in UNORM or sRGB, BC4/BC5 UNORM, and uncompressed RGB 8:8:8 or RGBA 8:8:8:8. Optional mipmaps and channel mapping. |
 | DDS → PNG | Extracts the base mip of supported DDS textures. BC4 exports as grayscale. BC5 exports red and green data in an RGB PNG with blue set to zero. |
-| BNTX / BNTX.ZS → PNG | Extracts the base mip and applies the original channel selectors. |
+| BNTX / BNTX.ZS → PNG | Extracts the base mip of supported ASTC, BC1, BC3, BC4, BC5 or BC7 Orin textures and applies the original channel selectors. |
 | PNG → BNTX / BNTX.ZS | Replaces texture data while preserving the original mip chain, channel selectors and container layout. |
 
 ### BNTX texture replacement
@@ -104,11 +104,18 @@ For compressed textures requiring a Zstandard dictionary, configure the dictiona
 
 ### Texture formats
 
-- DDS and BNTX support single 2D textures in the formats listed above. BNTX requires the supported Orin block-linear layout. DDSwitch uses the block height declared by the texture and adjusts it for small mip levels.
-- Legacy DXT1 DDS files carry no colour-space metadata and are read as BC1 UNORM. BC1 sRGB and both BC7 variants are written with DX10 headers. BC4 accepts BC4U, ATI1 and DX10 headers. BC5 accepts BC5U, ATI2, 3DC2 and DX10 headers.
-- Texture compression is lossy and uses 8-bit samples. BC1 alpha is binary. BC4 DDS stores mapped red. BC5 DDS stores mapped red and green, without blue or alpha. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
+- DDS and BNTX support single 2D textures. BNTX requires the supported Orin block-linear layout. DDSwitch uses the block height declared by the texture and adjusts it for small mip levels.
+- BC1, BC2 and BC3 UNORM export as legacy DXT1, DXT3 and DXT5. These FourCCs carry no colour-space flag. The sRGB options use DX10 headers to signal sRGB and filter RGB mipmaps in linear light. BC7 also uses DX10. Legacy uncompressed RGB and RGBA use pixel masks. [Microsoft DDS guide](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dx-graphics-dds-pguide)
+- BC4 accepts BC4U, ATI1 and DX10. BC5 accepts BC5U, ATI2, 3DC2 and DX10. Premultiplied DXT2/DXT4 and premultiplied DX10 BC2/BC3 are unsupported.
+- Block compression is lossy. BC1 alpha is binary, BC2 uses explicit four-bit alpha, and BC3 uses interpolated alpha. BC2 and BC3 mipmaps filter alpha separately. BC4 DDS stores mapped red. BC5 DDS stores mapped red and green, without blue or alpha. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
 
-In-game replacement tests passed for representative ASTC, BC1, BC4, BC5 and BC7 textures.
+Representative Switch texture replacements passed a full playthrough. Compatibility with individual Bethesda game and texture-slot combinations still requires in-game testing.
+
+### Bethesda DDS export
+
+Match the original texture’s dimensions, mip count and channel meanings. For older loaders, start with legacy DXT1 for opaque or cutout textures, and legacy DXT5 for smooth alpha or normal maps with a specular channel. Use DXT3 when matching an existing DXT3 texture. The legacy header leaves colour interpretation to the game. Use the explicit sRGB option only when the target accepts DX10 headers.
+
+Skyrim Special Edition can use BC7 for colour with alpha. For a Skyrim Legendary Edition workflow, start with DXT1 or DXT5. Legacy uncompressed RGBA is available where the target expects it or compression would damage important detail. [Skyrim format guide](https://wiki.beyondskyrim.org/wiki/Arcane_University:DDS_Data_Format) · [Oblivion texture guide](https://cs.uesp.net/wiki/DDS) · [Fallout 3 and New Vegas texture guide](https://geckwiki.com/index.php?title=DDS)
 
 ### Linux
 
@@ -214,7 +221,7 @@ DDSwitch is distributed under the [MIT License](LICENSE).
 
 - [Arm ASTC Encoder](https://github.com/ARM-software/astc-encoder) — ASTC compression and decompression.
 - [Blender-DDS-Addon](https://github.com/matyalatte/Blender-DDS-Addon) — adapted DDS header handling.
-- [Pillow](https://python-pillow.org/) — image processing, BC1/BC4/BC5 compression and BC decompression.
+- [Pillow](https://python-pillow.org/) — image processing, BC1–BC5 compression and BC decompression.
 - [ISPC Texture Compressor](https://github.com/GameTechDev/ISPCTextureCompressor) and [ispc-texcomp](https://github.com/K0lb3/ispc_texcomp_py) — BC7 compression.
 - [Switch Toolbox](https://github.com/KillzXGaming/Switch-Toolbox) — Switch texture layout reference.
 - [Qt for Python](https://wiki.qt.io/Qt_for_Python) — application framework.

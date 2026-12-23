@@ -10,10 +10,14 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 import ispc_texcomp
 from PIL import Image, ImageChops, PngImagePlugin
 
-from .dds import Format, mip_sizes, read_header, write_header
+from .dds import Format, mip_sizes, read_texture_header, write_header
 
 IDENTITY_MAPPING = tuple("RGBA")
 CHANNEL_SOURCES = (*IDENTITY_MAPPING, "0", "1")
+BC_ALPHA_CODECS = {
+    Format.BC2_UNORM: "DXT3", Format.BC2_SRGB: "DXT3",
+    Format.BC3_UNORM: "DXT5", Format.BC3_SRGB: "DXT5",
+}
 
 
 def _encoder():
@@ -146,8 +150,33 @@ def _encode_bc7(pixels):
     return ispc_texcomp.compress_blocks_bc7(surface, ispc_texcomp.BC7EncSettings.from_profile(profile))
 
 
+def _encode_bc2(rgba, encoded):
+    # Pillow 13.0 packs unquantized alpha into the 4-bit BC2 fields. Reuse its
+    # opaque colour blocks and write the explicit alpha nibbles from the spec.
+    rgba.convert("RGB").save(encoded, format="DDS", pixel_format="DXT3")
+    data = bytearray(encoded.getvalue()[128:])
+    alpha = rgba.getchannel("A")
+    if alpha.getextrema() == (255, 255):
+        return data
+    samples = alpha.point([(value + 8) // 17 for value in range(256)]).tobytes()
+    width, height = rgba.size
+    offset = 0
+    for y in range(0, height, 4):
+        for x in range(0, width, 4):
+            rows = (samples[row * width + x:row * width + min(x + 4, width)].ljust(4, b"\0")
+                    for row in range(y, min(y + 4, height)))
+            tile = b"".join(rows).ljust(16, b"\0")
+            data[offset:offset + 8] = bytes(lo | (hi << 4) for lo, hi in zip(tile[::2], tile[1::2]))
+            offset += 16
+    return data
+
+
 def encode_level(pixels, format, temp, encoder):
     width, height = pixels.size
+    if format == Format.RGB8:
+        return pixels.convert("RGB").tobytes("raw", "BGR")
+    if format == Format.RGBA8:
+        return pixels.convert("RGBA").tobytes("raw", "BGRA")
     if format.is_astc:
         png = temp / "level.png"
         rgba = pixels.convert("RGBA")
@@ -170,8 +199,12 @@ def encode_level(pixels, format, temp, encoder):
             pixels.convert("RGB").save(encoded, format="DDS", pixel_format="BC5")
             return encoded.getvalue()[148:]
         rgba = pixels.convert("RGBA")
-        rgba.putalpha(rgba.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
-        rgba.save(encoded, format="DDS", pixel_format="DXT1")
+        codec = BC_ALPHA_CODECS.get(format, "DXT1")
+        if codec == "DXT3":
+            return _encode_bc2(rgba, encoded)
+        if codec == "DXT1":
+            rgba.putalpha(rgba.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
+        rgba.save(encoded, format="DDS", pixel_format=codec)
         return encoded.getvalue()[128:]
 
 
@@ -184,8 +217,10 @@ def decode_level(blocks, width, height, format, temp, encoder):
             return image.copy()
     with BytesIO() as dds:
         # Decode the numeric samples unchanged and label colour space in the PNG.
-        stored = {Format.BC1_SRGB: Format.BC1_UNORM,
-                  Format.BC7_SRGB: Format.BC7_UNORM}.get(format, format)
+        stored = {
+            Format.BC1_SRGB: Format.BC1_UNORM, Format.BC2_SRGB: Format.BC2_UNORM,
+            Format.BC3_SRGB: Format.BC3_UNORM, Format.BC7_SRGB: Format.BC7_UNORM,
+        }.get(format, format)
         write_header(dds, width, height, 1, stored, "RGBA")
         dds.write(blocks)
         dds.seek(0)
@@ -235,9 +270,12 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
     if format == Format.BC4_UNORM:
         pixels = pixels.convert("RGBA").getchannel("R")
         mode = "L"
-    elif format == Format.BC5_UNORM:
+    elif format in (Format.BC5_UNORM, Format.RGB8):
         pixels = pixels.convert("RGB")
         mode = "RGB"
+    elif format == Format.RGBA8:
+        pixels = pixels.convert("RGBA")
+        mode = "RGBA"
     if max(width, height) >= 2**24:
         raise ValueError("PNG dimensions exceed the supported limit.")
 
@@ -253,7 +291,8 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
                     pixels = decode_level(blocks, w, h, format, target.parent, encoder).convert(mode)
             else:
                 if pixels.size != (w, h):
-                    if format.srgb or (remap and format not in (Format.BC4_UNORM, Format.BC5_UNORM)):
+                    if (format.srgb or format in BC_ALPHA_CODECS or format == Format.RGBA8
+                            or (remap and format not in (Format.BC4_UNORM, Format.BC5_UNORM))):
                         rgba = pixels.convert("RGBA")
                         pixels = Image.merge("RGBA", [
                             resize_channel(band, (w, h), format.srgb and channel != "A")
@@ -269,11 +308,31 @@ def _png_to_dds(source, target, format, mipmaps, channel_mapping):
 
 def _dds_to_png(source, target):
     with source.open("rb") as file:
-        width, height, count, format, mode = read_header(file)
+        width, height, count, format, mode, raw_mode, pitch = read_texture_header(file)
         if Image.MAX_IMAGE_PIXELS and width * height > 2 * Image.MAX_IMAGE_PIXELS:
             raise ValueError("DDS dimensions exceed the PNG image size limit.")
+        remaining = os.fstat(file.fileno()).st_size - file.tell()
+        if raw_mode is not None:
+            row_bytes = width * len(raw_mode)
+            pitch = pitch or row_bytes
+            aligned_pitch = (row_bytes + 3) & ~3
+            if pitch not in (row_bytes, aligned_pitch):
+                raise ValueError("Unsupported uncompressed DDS row pitch.")
+            # Legacy writers may align each row to a DWORD.
+            total = 0
+            for w, h, _ in mip_sizes(width, height, count, format):
+                stride = w * len(raw_mode)
+                if pitch != row_bytes:
+                    stride = (stride + 3) & ~3
+                total += h * stride
+            if remaining < total:
+                raise ValueError("Truncated DDS texture data.")
+            image = Image.frombytes(mode, (width, height), file.read(pitch * height),
+                                    "raw", raw_mode, pitch, 1)
+            save_png(image, target, format)
+            return
         sizes = list(mip_sizes(width, height, count, format))
-        if os.fstat(file.fileno()).st_size - file.tell() < sum(level[2] for level in sizes):
+        if remaining < sum(level[2] for level in sizes):
             raise ValueError("Truncated DDS texture data.")
         blocks = file.read(sizes[0][2])
     image = decode_level(blocks, width, height, format, target.parent,

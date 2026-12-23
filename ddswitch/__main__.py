@@ -18,6 +18,14 @@ from . import __version__
 from .resources import ICON_PATH, LICENSE_PATH
 
 
+DDS_FORMAT_LABELS = {
+    Format.BC1_UNORM: "BC1 (DXT1) UNORM", Format.BC1_SRGB: "BC1 sRGB",
+    Format.BC2_UNORM: "BC2 (DXT3) UNORM", Format.BC2_SRGB: "BC2 sRGB",
+    Format.BC3_UNORM: "BC3 (DXT5) UNORM", Format.BC3_SRGB: "BC3 sRGB",
+    Format.BC4_UNORM: "BC4 UNORM", Format.BC5_UNORM: "BC5 UNORM",
+    Format.BC7_UNORM: "BC7 UNORM", Format.BC7_SRGB: "BC7 sRGB",
+    Format.RGB8: "RGB 8:8:8", Format.RGBA8: "RGBA 8:8:8:8",
+}
 
 class ConversionBatch(QThread):
     converted = Signal(int, str, str)
@@ -98,11 +106,12 @@ class Window(QWidget):
         self.format = QComboBox()
         self.format.setMaxVisibleItems(12)
         for format in Format:
-            if format == Format.BC1_UNORM:
+            if format in (Format.BC1_UNORM, Format.RGB8):
                 self.format.insertSeparator(self.format.count())
-            self.format.addItem(format.name, format)
-        saved_format = self.format.findText(self.settings.value("dds_format", Format.ASTC_5X5_UNORM.name))
-        self.format.setCurrentIndex(max(0, saved_format))
+            self.format.addItem(DDS_FORMAT_LABELS.get(format, format.name), format)
+        saved_name = self.settings.value("dds_format", Format.ASTC_5X5_UNORM.name)
+        saved_format = Format.__members__.get(saved_name, Format.ASTC_5X5_UNORM)
+        self.format.setCurrentIndex(self.format.findData(saved_format))
         format_label = QLabel("DDS format")
         format_label.setBuddy(self.format)
         self.format_options = QWidget()
@@ -191,7 +200,7 @@ class Window(QWidget):
         size = dds_size.expandedTo(bntx_size)
         self.setFixedSize(max(430, size.width()), size.height())
         self.mode.currentIndexChanged.connect(self.mode_changed)
-        self.format.currentTextChanged.connect(lambda text: self.settings.setValue("dds_format", text))
+        self.format.currentIndexChanged.connect(self.save_format)
         self.mipmaps.toggled.connect(lambda checked: self.settings.setValue("mipmaps", checked))
         self.update_controls()
 
@@ -206,6 +215,11 @@ class Window(QWidget):
             "For PNG → BNTX, browse for the original texture, then drop a PNG with matching dimensions. You can replace the original file in place. "
             "If a BNTX.ZS file requires a dictionary, choose its directory under File → Settings.",
         )
+
+    def save_format(self):
+        format = self.format.currentData()
+        if format is not None:
+            self.settings.setValue("dds_format", format.name)
 
     def show_about(self):
         dialog = QMessageBox(self)

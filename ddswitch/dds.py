@@ -7,9 +7,8 @@ import ctypes as c
 from enum import IntEnum
 
 
-SUPPORTED_FORMATS = (
-    "Supported formats: ASTC 2D (14 block sizes), BC1 and BC7 in UNORM/sRGB, plus BC4 and BC5 UNORM."
-)
+COMPRESSED_FORMATS = "ASTC 2D, BC1/BC2/BC3/BC7 UNORM and sRGB, plus BC4/BC5 UNORM"
+SUPPORTED_FORMATS = f"Supported DDS formats include {COMPRESSED_FORMATS} and legacy RGB/RGBA."
 
 # ASTC DDS format IDs follow the reserved DXGI assignments used by texture tools.
 ASTC_BLOCK_SIZES = (
@@ -49,10 +48,21 @@ class Format(IntEnum):
     ASTC_12X12_UNORM_SRGB = 187
     BC1_UNORM = 71
     BC1_SRGB = 72
+    BC2_UNORM = 74
+    BC2_SRGB = 75
+    BC3_UNORM = 77
+    BC3_SRGB = 78
     BC4_UNORM = 80
     BC5_UNORM = 83
     BC7_UNORM = 98
     BC7_SRGB = 99
+    # Internal identifiers for legacy mask-based formats, not DXGI values.
+    RGB8 = -1
+    RGBA8 = -2
+
+    @property
+    def is_raw(self):
+        return self in (Format.RGB8, Format.RGBA8)
 
     @property
     def is_astc(self):
@@ -64,13 +74,15 @@ class Format(IntEnum):
 
     @property
     def block_bytes(self):
+        if self.is_raw:
+            return 3 if self == Format.RGB8 else 4
         return 8 if self in (Format.BC1_UNORM, Format.BC1_SRGB, Format.BC4_UNORM) else 16
 
     @property
     def block_size(self):
         if self.is_astc:
             return ASTC_BLOCK_SIZES[(self - Format.ASTC_4X4_UNORM) // 4]
-        return 4, 4
+        return (1, 1) if self.is_raw else (4, 4)
 
     def blocks(self, width, height):
         x, y = self.block_size
@@ -139,40 +151,66 @@ LEGACY_FORMATS = {
     b"BC7 ": Format.BC7_UNORM,
     b"BC7": Format.BC7_UNORM,
     b"DXT1": Format.BC1_UNORM,
+    b"DXT3": Format.BC2_UNORM,
+    b"DXT5": Format.BC3_UNORM,
     b"ATI1": Format.BC4_UNORM,
     b"BC4U": Format.BC4_UNORM,
     b"ATI2": Format.BC5_UNORM,
     b"BC5U": Format.BC5_UNORM,
     b"3DC2": Format.BC5_UNORM,
 }
-LEGACY_OUTPUT = {Format.BC1_UNORM: b"DXT1", Format.BC4_UNORM: b"BC4U", Format.BC5_UNORM: b"BC5U"}
+LEGACY_OUTPUT = {
+    Format.BC1_UNORM: b"DXT1", Format.BC2_UNORM: b"DXT3", Format.BC3_UNORM: b"DXT5",
+    Format.BC4_UNORM: b"BC4U", Format.BC5_UNORM: b"BC5U",
+}
+
+# Legacy DDS masks describe the 24-bit or 32-bit little-endian pixel word.
+RAW_MASKS = {
+    (24, 0xFF0000, 0xFF00, 0xFF, 0): ("BGR", Format.RGB8),
+    (24, 0xFF, 0xFF00, 0xFF0000, 0): ("RGB", Format.RGB8),
+    (32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000): ("BGRA", Format.RGBA8),
+    (32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000): ("RGBA", Format.RGBA8),
+    (32, 0xFF0000, 0xFF00, 0xFF, 0): ("BGRX", Format.RGB8),
+    (32, 0xFF, 0xFF00, 0xFF0000, 0): ("RGBX", Format.RGB8),
+}
 
 
 def write_header(file, width, height, count, format, mode):
     header = DDSHeader()
     header.magic = b"DDS "
     header.head_size = 124
-    header.flags = 0x81007  # CAPS | HEIGHT | WIDTH | PIXELFORMAT | LINEARSIZE
+    header.flags = 0x1007 | (0x8 if format.is_raw else 0x80000)
     header.caps = 0x1000  # TEXTURE
     if count > 1:
         header.flags |= 0x20000  # MIPMAPCOUNT
         header.caps |= 0x400008  # COMPLEX | MIPMAP
     header.width, header.height = width, height
-    header.pitch_or_linear_size = next(mip_sizes(width, height, 1, format))[2]
     header.mipmap_num = count
-    fourcc = LEGACY_OUTPUT.get(format, b"DX10")
-    header.pixel_format = DDSPixelFormat(32, 4, fourcc)
+    if format.is_raw:
+        alpha = format == Format.RGBA8
+        header.pitch_or_linear_size = width * format.block_bytes
+        header.pixel_format = DDSPixelFormat(
+            32, 0x40 | int(alpha), b"", format.block_bytes * 8,
+            (c.c_uint32 * 4)(0xFF0000, 0xFF00, 0xFF, 0xFF000000 if alpha else 0),
+        )
+    else:
+        header.pitch_or_linear_size = next(mip_sizes(width, height, 1, format))[2]
+        header.pixel_format = DDSPixelFormat(32, 4, LEGACY_OUTPUT.get(format, b"DX10"))
 
     # Record the PNG layout for round trips.
     header.tool_name = b"DDSW"
     header.channel_layout = mode.encode("ascii")
     alpha_mode = 1 if "A" in mode else 3  # straight or opaque
     file.write(header)
-    if fourcc == b"DX10":
+    if header.pixel_format.fourCC == b"DX10":
         file.write(DX10Header(format, 3, 0, 1, alpha_mode))
 
 
 def read_header(file):
+    return read_texture_header(file)[:5]
+
+
+def read_texture_header(file):
     header = DDSHeader()
     if (file.readinto(header) != c.sizeof(header)
             or header.magic != b"DDS " or header.head_size != 124
@@ -183,6 +221,7 @@ def read_header(file):
         raise ValueError("Only single 2D DDS textures are supported.")
 
     pixel_format = header.pixel_format
+    raw_mode, pitch = None, 0
     if pixel_format.flags & 4 and pixel_format.fourCC == b"DX10":
         dx10 = DX10Header()
         if file.readinto(dx10) != c.sizeof(dx10):
@@ -193,15 +232,28 @@ def read_header(file):
             format = Format(dx10.dxgi_format)
         except ValueError as error:
             raise ValueError(f"Unsupported DDS compression format (DXGI {dx10.dxgi_format}). {SUPPORTED_FORMATS}") from error
+        if (dx10.misc_flags2 & 7 == 2
+                and format in (Format.BC2_UNORM, Format.BC2_SRGB, Format.BC3_UNORM, Format.BC3_SRGB)):
+            raise ValueError("Premultiplied BC2/BC3 DDS alpha is unsupported.")
         mode = "RGB" if dx10.misc_flags2 & 7 == 3 else "RGBA"
     elif pixel_format.flags & 4 and pixel_format.fourCC in LEGACY_FORMATS:
         format, mode = LEGACY_FORMATS[pixel_format.fourCC], "RGBA"
+    elif pixel_format.flags & 0x40 and not pixel_format.flags & 4:
+        masks = tuple(pixel_format.bit_mask)
+        if not pixel_format.flags & 1:
+            masks = (*masks[:3], 0)
+        raw = RAW_MASKS.get((pixel_format.bit_count, *masks))
+        if raw is None or (pixel_format.flags & 1 and not masks[3]):
+            raise ValueError(f"Unsupported uncompressed DDS pixel layout. {SUPPORTED_FORMATS}")
+        raw_mode, format = raw
+        mode = "RGBA" if format == Format.RGBA8 else "RGB"
+        pitch = header.pitch_or_linear_size if header.flags & 8 else 0
     else:
         detected = (f" (FourCC {pixel_format.fourCC!r})" if pixel_format.flags & 4
                     else " (no supported block compression)")
         raise ValueError(f"Unsupported DDS compression format{detected}. {SUPPORTED_FORMATS}")
 
-    if header.tool_name == b"DDSW":
+    if raw_mode is None and header.tool_name == b"DDSW":
         mode = CHANNEL_LAYOUTS.get(header.channel_layout, mode)
     if format == Format.BC4_UNORM:
         mode = "L"
@@ -214,4 +266,4 @@ def read_header(file):
         raise ValueError("Invalid DDS dimensions.")
     if count > max(width, height).bit_length():
         raise ValueError("Invalid DDS mipmap count.")
-    return width, height, count, format, mode
+    return width, height, count, format, mode, raw_mode, pitch
