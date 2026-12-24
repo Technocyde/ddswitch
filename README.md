@@ -9,111 +9,110 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot-dds.png" alt="DDS conversion" width="48%">
-  <img src="docs/screenshot-bntx.png" alt="BNTX conversion" width="48%">
+  <img src="docs/screenshot-midnight-gold.png" alt="Midnight Gold showing ASTC export, mipmaps and green-to-alpha mapping" width="48%">
+  <img src="docs/screenshot-pistachio-latte.png" alt="Pistachio Latte ready to replace a BNTX.ZS texture from a PNG" width="48%">
 </p>
 
-DDSwitch is a free, open-source texture conversion utility for Linux and Windows, designed to simplify texture conversion for game modding and development.
-
-Its lightweight, drag-and-drop interface eliminates the need for command-line texture converters or dedicated image editing plugins.
-
-## Features
-
-- PNG to DDS and DDS to PNG conversion.
-- All 14 standard 2D ASTC block sizes, BC1/BC2/BC3/BC7 in UNORM and sRGB, BC4/BC5 UNORM, and legacy uncompressed RGB and RGBA DDS.
-- Optional mipmap generation.
-- Custom RGBA channel mapping.
-- Nintendo Switch BNTX texture extraction and replacement.
-- Zstandard compression and dictionary support.
-- Native Linux desktop integration.
-- Portable distributions with no mandatory installation.
+DDSwitch is a free, open-source texture converter for Linux and Windows. Convert between PNG and DDS for game mods and development, or extract a Nintendo Switch texture, edit it as a PNG and put it back into the original BNTX file.
 
 ## Downloads
 
-Download the latest version from the GitHub Releases page.
+**[Download the latest release](https://github.com/Technocyde/ddswitch/releases/latest)**
 
-| Platform | Package |
-| --- | --- |
-| Linux x86-64 | AppImage (recommended) |
-| Linux x86-64 | Portable TAR.GZ |
-| Windows x86-64 | Portable ZIP |
+Choose a standalone package for your system. Each includes Python and the texture encoders. No installer is required.
 
-All packages include the required runtime dependencies and ASTC encoder. A separate Python installation is not required.
+| Platform | Package | How to start |
+| --- | --- | --- |
+| Linux x86-64 | **AppImage** (recommended) | In the file’s properties, allow it to run as a program. Double-click to open. |
+| Linux x86-64 | Portable TAR.GZ | Extract the archive and open `ddswitch` inside the extracted folder. |
+| Windows x86-64 | Portable ZIP | Choose **Extract All**, then open `DDSwitch.exe` in the extracted folder. |
 
-### Linux — AppImage
+Keep extracted files together, including the `_internal` folder. Linux packages require glibc 2.34 or newer. The Windows executable is unsigned and has been tested under Wine only.
 
-Download the AppImage, enable executable permissions through your file manager and double-click to launch.
+<details>
+<summary>Platform requirements, Linux launcher and troubleshooting</summary>
 
-Alternatively, from a terminal, substituting the filename you downloaded:
+**Linux.** The highest required glibc symbol version is 2.34. Testing covered KDE Plasma Wayland and XWayland on one distribution, including AppImage extract-and-run startup and packaged conversion. System graphics libraries are required. X11 and XWayland also need the XCB cursor library (`libxcb-cursor0` on Debian and Ubuntu).
 
-```sh
-chmod +x ddswitch-v0.2.0-linux-x86_64.AppImage
-./ddswitch-v0.2.0-linux-x86_64.AppImage
-```
-
-To optionally register DDSwitch in your application menu:
+To launch from a terminal, open the download folder and substitute the filename you downloaded for `DDSwitch.AppImage`.
 
 ```sh
-./ddswitch-v0.2.0-linux-x86_64.AppImage --install-desktop
+chmod +x DDSwitch.AppImage
+./DDSwitch.AppImage
 ```
 
-If FUSE is unavailable, launch the AppImage with `--appimage-extract-and-run`.
+If FUSE is unavailable, run `./DDSwitch.AppImage --appimage-extract-and-run` or use the TAR.GZ package.
 
-### Linux — Portable archive
+For an application menu entry, put the application where you plan to keep it. Run `./DDSwitch.AppImage --install-desktop` or run `./install-user.sh` from the extracted TAR.GZ folder. Neither requires administrator privileges.
 
-Extract the TAR.GZ archive and launch the `ddswitch` executable inside the extracted folder.
+**Windows.** The x86-64 ZIP passed startup and DDS and BNTX conversion tests under Wine. Native Windows remains unverified.
 
-An optional `install-user.sh` script is included for application menu integration without administrator privileges.
+</details>
 
-Keep the extracted files together.
+## Features
 
-### Windows — Portable ZIP
+- Convert a single texture or a batch of files in one operation.
+- Export ASTC or BC textures with optional mipmaps and custom RGBA channel mapping.
+- Extract and replace supported BNTX and compressed BNTX.ZS textures, including files that require a Zstandard dictionary.
+- Follow the desktop’s dark or light appearance with Midnight Gold and Pistachio Latte.
 
-Extract the ZIP archive and launch `DDSwitch.exe` inside the extracted DDSwitch folder.
+## Quick start
 
-Keep the accompanying `_internal` directory alongside the executable. No installer or administrator privileges are required for normal use.
+1. Choose a **Conversion mode**.
+2. For **PNG → DDS**, choose a format and any options you need. For **PNG → BNTX**, use **Browse…** to select the original texture. The PNG must match its dimensions.
+3. Drop one or more files anywhere on the window or click the drop area to browse. You can also use **File → Open** (**Ctrl+O**) or press **Enter** or **Space** when the drop area has focus.
 
-## Usage
+Conversion starts immediately. DDSwitch saves each result beside its input. BNTX replacements use the original texture’s filename in the PNG folder.
 
-1. Select a conversion mode.
-2. Configure any applicable conversion options.
-3. Drop your texture files onto the application window.
+If a file already exists, choose **Replace**, **Rename** or **Cancel**. Rename opens **Save As** and keeps the file extension. Existing files stay intact on cancellation or failure. Check the status line for results and **Details…** for individual errors.
 
-When an output already exists, choose **Replace**, **Rename** or **Cancel**. Rename opens **Save As** and keeps the output extension. Cancellation or a failed conversion leaves existing files intact.
+## Supported formats
 
-### Supported conversions
+DDSwitch works with single 2D textures. Arrays and cubemaps are unsupported.
 
-| Conversion | Details |
+| Conversion | Supported textures |
 | --- | --- |
-| PNG → DDS | ASTC 2D, BC1–BC3 and BC7 in UNORM or sRGB, BC4/BC5 UNORM, and uncompressed RGB 8:8:8 or RGBA 8:8:8:8. Optional mipmaps and channel mapping. |
-| DDS → PNG | Extracts the base mip of supported DDS textures. BC4 exports as grayscale. BC5 exports red and green data in an RGB PNG with blue set to zero. |
-| BNTX / BNTX.ZS → PNG | Extracts the base mip of supported ASTC, BC1, BC3, BC4, BC5 or BC7 Orin textures and applies the original channel selectors. |
-| PNG → BNTX / BNTX.ZS | Replaces texture data while preserving the original mip chain, channel selectors and container layout. |
+| PNG → DDS | All 14 standard 2D ASTC block sizes and BC1, BC2, BC3 and BC7 in UNORM or sRGB. BC4 and BC5 in UNORM. Uncompressed RGB 8:8:8 and RGBA 8:8:8:8. |
+| DDS → PNG | The same families. Exports the largest mip level. |
+| BNTX / BNTX.ZS → PNG | ASTC, BC1, BC3, BC4, BC5 and BC7 in the supported Orin layout. Exports the largest mip with the original channel selectors applied. |
+| PNG → BNTX / BNTX.ZS | Uses the original texture’s format, mip count, channel selectors and layout. |
 
-### BNTX texture replacement
+<details>
+<summary>Choosing a DDS format, colour encoding and mipmaps</summary>
 
-Select the original BNTX or BNTX.ZS texture before dropping the replacement PNG into DDSwitch.
+Start with the original texture’s format. **UNORM** is common for normal maps and masks. **sRGB** is common for colour textures such as diffuse and albedo maps. Check which headers the game accepts before choosing sRGB.
 
-The replacement PNG must match the original dimensions. DDSwitch proposes the original texture filename in the PNG folder. If the original texture is there, you can replace it in place after confirming.
+- **BC1, BC2 and BC3** in UNORM use legacy DXT1, DXT3 and DXT5 FourCCs with no colour-space flag. Their sRGB variants use DX10 headers. BC7 also uses DX10. Uncompressed RGB and RGBA use legacy pixel masks. [Microsoft DDS guide](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dx-graphics-dds-pguide)
+- **Alpha** can represent transparency or material data such as gloss. BC1 alpha is binary, BC2 uses four bits per pixel and BC3 interpolates alpha. BC7 and ASTC retain full-range alpha. Block compression is lossy. Smaller ASTC blocks generally preserve more detail and produce larger files.
+- **Generate mipmaps** creates smaller copies for viewing at a distance. DDSwitch filters sRGB colour in linear light and alpha separately. BC2 and BC3 also filter alpha separately in UNORM.
+- **Channel mapping** assigns a source channel, zero or one to each RGBA output. For example, set A to G to copy green into alpha. **Reset** restores RGBA order. BC4 stores mapped red and extracts as grayscale. BC5 stores mapped red and green and extracts as RGB with blue set to zero.
+- **DDS import** accepts BC4U, ATI1 and DX10 for BC4, and BC5U, ATI2, 3DC2 and DX10 for BC5. Premultiplied DXT2/DXT4 and premultiplied DX10 BC2/BC3 are unsupported.
 
-For BC4 material textures with repeated red selectors, edit the grayscale values in an opaque PNG, or retain the matching channels in the extracted RGBA PNG. DDSwitch keeps the original selectors and rejects conflicting values when several outputs share one stored channel.
+</details>
 
-For compressed textures requiring a Zstandard dictionary, configure the dictionary directory under **File → Settings**. DDSwitch automatically locates the required dictionary by ID.
+<details>
+<summary>BNTX replacement, grayscale textures and Zstandard dictionaries</summary>
 
-## Compatibility and limitations
+If you click the drop area before choosing the original, DDSwitch asks for it first. Choose the replacement PNG next. You can replace the original in place after confirmation if it’s in the PNG folder. Keep a backup if you need the original later.
 
-### Texture formats
+When replacing multiple PNGs from the same folder using one template, choose Rename to keep each result under a separate filename.
 
-- DDS and BNTX support single 2D textures. BNTX requires the supported Orin block-linear layout. DDSwitch uses the block height declared by the texture and adjusts it for small mip levels.
-- BC1, BC2 and BC3 UNORM export as legacy DXT1, DXT3 and DXT5. These FourCCs carry no colour-space flag. The sRGB options use DX10 headers to signal sRGB and filter RGB mipmaps in linear light. BC7 also uses DX10. Legacy uncompressed RGB and RGBA use pixel masks. [Microsoft DDS guide](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dx-graphics-dds-pguide)
-- BC4 accepts BC4U, ATI1 and DX10. BC5 accepts BC5U, ATI2, 3DC2 and DX10. Premultiplied DXT2/DXT4 and premultiplied DX10 BC2/BC3 are unsupported.
-- Block compression is lossy. BC1 alpha is binary, BC2 uses explicit four-bit alpha, and BC3 uses interpolated alpha. BC2 and BC3 mipmaps filter alpha separately. BC4 DDS stores mapped red. BC5 DDS stores mapped red and green, without blue or alpha. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
+DDSwitch preserves the original mip offsets and alignment. It uses the declared Orin block height and reduces it for smaller mips. For BC4 textures with repeated red selectors, edit an opaque grayscale PNG or keep the corresponding channels identical in the extracted RGBA PNG. DDSwitch rejects conflicting values for a shared channel.
 
-The Switch workflow was verified through a full playthrough with representative texture replacements. BC3 extraction and replacement were also checked on supported Orin BNTX textures in conversion tests.
+If a BNTX.ZS file requires a dictionary, select the folder containing your dictionaries under **File → Settings**. DDSwitch finds the required dictionary by ID. Other files need no dictionary setup.
+
+</details>
+
+## Game compatibility
+
+<details>
+<summary>Verified Bethesda and Switch workflows, test results and export guidance</summary>
+
+These in-game checks predate v0.2.1. They were not repeated for this interface update.
 
 ### Bethesda compatibility on Linux
 
-All 19 primary cases passed in manual in-game testing, including the native full mip chains. These results cover the listed formats and texture slots.
+All 19 primary cases passed in v0.2.0 manual in-game testing, including the native full mip chains. These results cover the listed formats and texture slots.
 
 | Game | Verified cases |
 | --- | --- |
@@ -129,19 +128,16 @@ Match the original texture’s dimensions, mip count and channel meanings. For o
 
 Skyrim Special Edition can use BC7 for colour with alpha. For a Skyrim Legendary Edition workflow, start with DXT1 or DXT5. Legacy uncompressed RGBA is available where the target expects it or compression would damage important detail. [Skyrim format guide](https://wiki.beyondskyrim.org/wiki/Arcane_University:DDS_Data_Format) · [Oblivion texture guide](https://cs.uesp.net/wiki/DDS) · [Fallout 3 and New Vegas texture guide](https://geckwiki.com/index.php?title=DDS)
 
-### Linux
+### Nintendo Switch
 
-The Linux packages have a measured minimum glibc symbol requirement of 2.34.
+The Switch workflow was verified through a full playthrough with representative texture replacements. BC3 extraction and replacement were also checked on supported Orin BNTX textures in conversion tests.
 
-DDSwitch has been successfully tested on KDE Plasma Wayland and XWayland, including AppImage extract-and-run startup and packaged texture conversion. Other Linux distributions remain untested.
-
-System graphics libraries are required. X11 and XWayland also require the XCB cursor library (`libxcb-cursor0` on Debian and Ubuntu).
-
-### Windows
-
-The unsigned Windows x86-64 package has been successfully tested under Wine, including DDS and BNTX conversion. Native Windows compatibility has not yet been verified.
+</details>
 
 ## Building from source
+
+<details>
+<summary>Source setup and packaging for Linux and Windows</summary>
 
 ### Requirements
 
@@ -152,7 +148,7 @@ The unsigned Windows x86-64 package has been successfully tested under Wine, inc
 - Zstandard
 - Arm ASTC Encoder
 
-Clone the repository and run the following commands from its root:
+Clone the repository, then run these commands from its root.
 
 ```sh
 python3 -m venv .venv
@@ -164,7 +160,7 @@ On Windows, create the environment using `py -3 -m venv .venv` and replace `.ven
 
 ### ASTC encoder
 
-Place a compatible executable from the [Arm ASTC Encoder releases](https://github.com/ARM-software/astc-encoder/releases) on your PATH, or build it from source using Git, CMake and a C++14 compiler:
+Place a compatible executable from the [Arm ASTC Encoder releases](https://github.com/ARM-software/astc-encoder/releases) on your PATH, or build it from source using Git, CMake and a C++14 compiler.
 
 ```sh
 git clone --depth 1 --branch 5.7.1 https://github.com/ARM-software/astc-encoder.git build/astc-encoder
@@ -174,19 +170,17 @@ cmake --build build/astcenc --config Release
 
 DDSwitch automatically discovers compatible encoder executables in the expected build directory.
 
-On Linux, an optional source launcher can be registered using:
+On Linux, run this command to register an optional source launcher.
 
 ```sh
 ./packaging/install-user.sh --source
 ```
 
-## Release packaging
-
-### Linux
+### Linux release packaging
 
 The Linux release is built using Podman, an isolated CPython 3.12 environment, pinned dependencies and a glibc 2.34 build image.
 
-From the repository root:
+Run the build from the repository root.
 
 ```sh
 podman run --rm --userns=keep-id -v "$PWD:/project" -w /project \
@@ -196,7 +190,7 @@ podman run --rm --userns=keep-id -v "$PWD:/project" -w /project \
 
 The executable bundle and portable release archive are generated in `dist/`.
 
-### AppImage
+### AppImage packaging
 
 Download the x86-64 [appimagetool](https://github.com/AppImage/appimagetool/releases/tag/continuous) and [Type 2 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous).
 
@@ -207,9 +201,9 @@ chmod +x appimagetool-x86_64.AppImage
 ./packaging/build-appimage.sh ./appimagetool-x86_64.AppImage ./runtime-x86_64
 ```
 
-### Windows
+### Windows packaging
 
-Run the following command from the repository root using Windows x86-64 Python 3.12.10:
+Run the following command from the repository root using Windows x86-64 Python 3.12.10.
 
 ```powershell
 py -3.12 packaging/build-windows.py
@@ -221,11 +215,11 @@ The portable ZIP and SHA-256 checksum are generated in `dist/`.
 
 The **Build Windows package** workflow can also be triggered manually through GitHub Actions.
 
+</details>
+
 ## Feedback and contributions
 
-Bug reports, feature requests and contributions are welcome through GitHub Issues and Pull Requests.
-
-When reporting a conversion issue, please include your operating system, conversion mode, texture format and any relevant error messages.
+[Report a problem or request a feature](https://github.com/Technocyde/ddswitch/issues). For conversion issues, include your operating system, conversion mode, texture format and error message. Pull requests are welcome.
 
 ## License and credits
 

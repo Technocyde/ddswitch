@@ -154,6 +154,8 @@ class Texture:
         output = _choose_output(destination, confirm_overwrite)
         if output is None:
             return None
+        if Image.MAX_IMAGE_PIXELS and self.width * self.height > 2 * Image.MAX_IMAGE_PIXELS:
+            raise ValueError("BNTX dimensions exceed the PNG image size limit.")
         with TemporaryDirectory(prefix="ddswitch-") as folder:
             temp = Path(folder)
             png = temp / "image.png"
@@ -196,13 +198,16 @@ class Texture:
         output = _choose_output(destination, confirm_overwrite)
         if output is None:
             return None
-        with Image.open(png, formats=["PNG"]) as image:
-            if image.size != (self.width, self.height):
-                raise ValueError(
-                    f"Dimension mismatch: expected {self.width} × {self.height} (BNTX), "
-                    f"got {image.width} × {image.height} (PNG)."
-                )
-            rgba = _png_pixels(image).convert("RGBA")
+        try:
+            with Image.open(png, formats=["PNG"]) as image:
+                if image.size != (self.width, self.height):
+                    raise ValueError(
+                        f"Dimension mismatch: expected {self.width} × {self.height} (BNTX), "
+                        f"got {image.width} × {image.height} (PNG)."
+                    )
+                rgba = _png_pixels(image).convert("RGBA")
+        except Image.DecompressionBombError as error:
+            raise ValueError("PNG dimensions exceed the image size limit.") from error
         mapping = self._replacement_channels(rgba)
         with TemporaryDirectory(prefix="ddswitch-") as folder:
             temp = Path(folder)
