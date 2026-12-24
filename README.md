@@ -47,14 +47,14 @@ Download the AppImage, enable executable permissions through your file manager a
 Alternatively, from a terminal, substituting the filename you downloaded:
 
 ```sh
-chmod +x ddswitch-v0.1.1-linux-x86_64.AppImage
-./ddswitch-v0.1.1-linux-x86_64.AppImage
+chmod +x ddswitch-v0.2.0-linux-x86_64.AppImage
+./ddswitch-v0.2.0-linux-x86_64.AppImage
 ```
 
 To optionally register DDSwitch in your application menu:
 
 ```sh
-./ddswitch-v0.1.1-linux-x86_64.AppImage --install-desktop
+./ddswitch-v0.2.0-linux-x86_64.AppImage --install-desktop
 ```
 
 If FUSE is unavailable, launch the AppImage with `--appimage-extract-and-run`.
@@ -109,7 +109,19 @@ For compressed textures requiring a Zstandard dictionary, configure the dictiona
 - BC4 accepts BC4U, ATI1 and DX10. BC5 accepts BC5U, ATI2, 3DC2 and DX10. Premultiplied DXT2/DXT4 and premultiplied DX10 BC2/BC3 are unsupported.
 - Block compression is lossy. BC1 alpha is binary, BC2 uses explicit four-bit alpha, and BC3 uses interpolated alpha. BC2 and BC3 mipmaps filter alpha separately. BC4 DDS stores mapped red. BC5 DDS stores mapped red and green, without blue or alpha. BC7 and ASTC retain full-range alpha. sRGB mipmaps filter RGB in linear light and alpha separately.
 
-Representative Switch texture replacements passed a full playthrough. Compatibility with individual Bethesda game and texture-slot combinations still requires in-game testing.
+The Switch workflow was verified through a full playthrough with representative texture replacements. BC3 extraction and replacement were also checked on supported Orin BNTX textures in conversion tests.
+
+### Bethesda compatibility on Linux
+
+All 19 primary cases passed in manual in-game testing, including the native full mip chains. These results cover the listed formats and texture slots.
+
+| Game | Verified cases |
+| --- | --- |
+| Morrowind and OpenMW, tested separately | DXT1 diffuse and cutout alpha, DXT5 graded alpha |
+| Oblivion (2006) | DXT1 diffuse, DXT3/DXT5/uncompressed RGBA normal and gloss. The tested MO2 setup required SkyBSA archive invalidation. |
+| Fallout 3 and New Vegas, tested separately | DXT1 diffuse and DXT5 normal/gloss on world models under interior and exterior lighting |
+| Skyrim Legendary Edition | DXT1 diffuse and DXT5 normal/gloss |
+| Skyrim Special Edition | DXT1 diffuse, DXT5 normal/gloss and BC7 sRGB diffuse |
 
 ### Bethesda DDS export
 
@@ -121,7 +133,7 @@ Skyrim Special Edition can use BC7 for colour with alpha. For a Skyrim Legendary
 
 The Linux packages have a measured minimum glibc symbol requirement of 2.34.
 
-DDSwitch has been successfully tested on KDE Plasma Wayland and XWayland, including normal AppImage launching and texture conversion. Other Linux distributions remain untested.
+DDSwitch has been successfully tested on KDE Plasma Wayland and XWayland, including AppImage extract-and-run startup and packaged texture conversion. Other Linux distributions remain untested.
 
 System graphics libraries are required. X11 and XWayland also require the XCB cursor library (`libxcb-cursor0` on Debian and Ubuntu).
 
